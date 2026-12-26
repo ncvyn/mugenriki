@@ -12,6 +12,11 @@
     "astro": "astro"
   },
   "dependencies": {
-    "astro": "^7.5.2"
+    "@astrojs/solid-js": "^8.0.1",
+    "@solidjs/web": "^2.0.6",
+    "@tailwindcss/vite": "^4.3.5",
+    "astro": "^7.5.2",
+    "solid-js": "^2.0.6",
+    "tailwindcss": "^4.3.5"
   }
 }
