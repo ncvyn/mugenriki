@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { endOfManilaDay, manilaDayOf } from '@/domain/day'
 import { canonicalJson, sha256Hex } from '@/domain/hash'
+import { scaleLineCost } from '@/domain/profit'
 import type { SaleInput } from '@/domain/schemas'
 import { ensureItem } from './items'
 import { saleLines, sales } from './schema'
@@ -23,17 +24,27 @@ export function stockTimeFor(day: string, now: number): number {
 interface KnownCostRow {
   item_id: string
   cost_c: number
+  qty: number
   stock_at: number
 }
 
-async function latestKnownCosts(db: Db, itemIds: string[], upTo: number): Promise<Map<string, number>> {
+export interface RestockCostSource {
+  costC: number
+  qty: number
+}
+
+export async function latestKnownCosts(
+  db: Db,
+  itemIds: string[],
+  upTo: number,
+): Promise<Map<string, RestockCostSource>> {
   if (itemIds.length === 0) return new Map()
   const idList = sql.join(
     itemIds.map((id) => sql`${id}`),
     sql`, `,
   )
   const rows = await db.all<KnownCostRow>(sql`
-    SELECT rl.item_id, rl.cost_c, rl.stock_at
+    SELECT rl.item_id, rl.cost_c, rl.qty, rl.stock_at
     FROM restock_lines rl
     JOIN restocks r ON r.id = rl.restock_id
     WHERE r.voided_at IS NULL
@@ -42,9 +53,9 @@ async function latestKnownCosts(db: Db, itemIds: string[], upTo: number): Promis
       AND rl.item_id IN (${idList})
     ORDER BY rl.stock_at DESC
   `)
-  const costs = new Map<string, number>()
+  const costs = new Map<string, RestockCostSource>()
   for (const row of rows) {
-    if (!costs.has(row.item_id)) costs.set(row.item_id, row.cost_c)
+    if (!costs.has(row.item_id)) costs.set(row.item_id, { costC: row.cost_c, qty: row.qty })
   }
   return costs
 }
@@ -85,19 +96,21 @@ export async function saveSale(
         kind: 'sale',
         day: input.day,
       }),
-      ...input.lines.map((line, index) =>
-        db.insert(saleLines).values({
+      ...input.lines.map((line, index) => {
+        const itemId = itemIds[index] as string
+        const source = costs.get(itemId)
+        return db.insert(saleLines).values({
           saleId: input.id,
           lineNo: index + 1,
-          itemId: itemIds[index] as string,
+          itemId,
           description: resolvedNames[index] as string,
           qty: line.qty,
           amountC: line.amountC,
-          costC: costs.get(itemIds[index] as string) ?? null,
+          costC: source ? scaleLineCost(source.costC, line.qty, source.qty) : null,
           stockAt,
           restock: false,
-        }),
-      ),
+        })
+      }),
     ])
     return { status: 'saved' }
   } catch (error) {

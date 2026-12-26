@@ -12,6 +12,19 @@ export function resetEntries(): void {
   }
 }
 
+export function seedImportedSale(description: string, day = '2026-08-12'): void {
+  const db = new DatabaseSync(localD1Path())
+  const now = Date.now()
+  db.prepare(
+    `INSERT INTO sales (id, request_hash, created_by, created_at, voided_at, voided_by, source, kind, day)
+     VALUES (?1, NULL, NULL, ?2, NULL, NULL, 'import', 'sale', ?3)`,
+  ).run('seed-import-sale', now, day)
+  db.prepare(
+    `INSERT INTO sale_lines (sale_id, line_no, item_id, description, qty, amount_c, cost_c, stock_at, restock)
+     VALUES (?1, 1, NULL, ?2, NULL, 1300, NULL, NULL, 0)`,
+  ).run('seed-import-sale', description)
+}
+
 export function seedSales(count: number, day = '2026-12-26'): void {
   const db = new DatabaseSync(localD1Path())
   const now = Date.now()

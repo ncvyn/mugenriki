@@ -5,6 +5,8 @@
   <form id="sale-form" class="mb-8 max-w-xl space-y-3" novalidate>
     <fieldset class="space-y-3">
       <legend class="font-semibold">Sell</legend>
+      <p data-correction-note class="text-sm text-gray-700"></p>
+      <button data-discard-correction type="button" class="rounded border border-gray-400 px-2 py-1 text-sm">Stop correcting</button>
       <label class="block">
         Date
         <input data-field="day" type="date" class="mt-1 block rounded border border-gray-400" required />
@@ -37,6 +39,8 @@
   <form id="restock-form" class="max-w-xl space-y-3" novalidate>
     <fieldset class="space-y-3">
       <legend class="font-semibold">Buy (restock)</legend>
+      <p data-correction-note class="text-sm text-gray-700"></p>
+      <button data-discard-correction type="button" class="rounded border border-gray-400 px-2 py-1 text-sm">Stop correcting</button>
       <label class="block">
         Date
         <input data-field="day" type="date" class="mt-1 block rounded border border-gray-400" required />

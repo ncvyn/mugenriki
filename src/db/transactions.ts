@@ -12,6 +12,8 @@ export interface TransactionRow {
   amountC: number | null
   author: string | null
   voided: boolean
+  cancelledBy: string | null
+  source: 'app' | 'import'
 }
 
 export interface TransactionCursor {
@@ -33,6 +35,8 @@ interface RawRow {
   summary: string
   amount_c: number | null
   author: string | null
+  cancelled_by: string | null
+  source: 'app' | 'import'
   voided: number
 }
 
@@ -69,18 +73,22 @@ export async function listTransactions(
     : sql``
 
   const raw = await db.all<RawRow>(sql`
-    SELECT t.id, t.type, t.day, t.created_at, t.summary, t.amount_c, t.author, t.voided
+    SELECT t.id, t.type, t.day, t.created_at, t.summary, t.amount_c, t.author, t.cancelled_by, t.source, t.voided
     FROM (
       SELECT s.id AS id, s.kind AS type, s.day AS day, s.created_at AS created_at,
              COALESCE((SELECT COUNT(*) FROM sale_lines l WHERE l.sale_id = s.id), 0) || ' line(s): ' ||
                COALESCE((SELECT MIN(l.description) FROM sale_lines l WHERE l.sale_id = s.id), '') AS summary,
              COALESCE((SELECT SUM(l.amount_c) FROM sale_lines l WHERE l.sale_id = s.id), 0) AS amount_c,
              (SELECT u.name FROM user u WHERE u.id = s.created_by) AS author,
+             (SELECT u.name FROM user u WHERE u.id = s.voided_by) AS cancelled_by,
+             s.source AS source,
              (s.voided_at IS NOT NULL) AS voided
       FROM sales s
       UNION ALL
       SELECT e.id, 'expense', e.day, e.created_at, e.description, e.amount_c,
              (SELECT u.name FROM user u WHERE u.id = e.created_by),
+             (SELECT u.name FROM user u WHERE u.id = e.voided_by),
+             e.source,
              (e.voided_at IS NOT NULL)
       FROM expenses e
       UNION ALL
@@ -89,6 +97,8 @@ export async function listTransactions(
                COALESCE((SELECT COUNT(*) FROM restock_lines l WHERE l.restock_id = r.id), 0) || ' line(s)',
              (SELECT SUM(l.cost_c) FROM restock_lines l WHERE l.restock_id = r.id),
              (SELECT u.name FROM user u WHERE u.id = r.created_by),
+             (SELECT u.name FROM user u WHERE u.id = r.voided_by),
+             'app',
              (r.voided_at IS NOT NULL)
       FROM restocks r
     ) t
@@ -107,10 +117,135 @@ export async function listTransactions(
     amountC: row.amount_c,
     author: row.author,
     voided: row.voided === 1,
+    cancelledBy: row.cancelled_by,
+    source: row.source,
   }))
   const last = rows[rows.length - 1]
   return {
     rows,
     nextCursor: hasMore && last ? { day: last.day, createdAt: last.createdAt, id: last.id } : null,
+  }
+}
+
+export interface EntryDetailLine {
+  saleLineId: number | null
+  name: string
+  qty: number
+  amountC: number
+  costC: number | null
+  remainingQty: number | null
+  remainingAmountC: number | null
+}
+
+export interface EntryDetail {
+  id: string
+  type: 'sale' | 'restock'
+  day: string
+  source: 'app' | 'import'
+  voided: boolean
+  supplier: string | null
+  lines: EntryDetailLine[]
+}
+
+interface DetailSaleRow {
+  id: string
+  day: string
+  source: 'app' | 'import'
+  voided: number
+  kind: string
+}
+
+interface DetailSaleLineRow {
+  id: number
+  description: string
+  qty: number | null
+  amount_c: number
+  cost_c: number | null
+  returned_qty: number
+  returned_amount: number
+}
+
+interface DetailRestockRow {
+  id: string
+  day: string
+  supplier: string | null
+  voided: number
+}
+
+interface DetailRestockLineRow {
+  line_no: number
+  description: string
+  qty: number
+  cost_c: number | null
+}
+
+/**
+ * One entry's lines with the quantity and refund still returnable on each,
+ * for the Correct and Return flows. Returnable amounts count only live
+ * returns, so cancelling or correcting a return releases its capacity.
+ */
+export async function getEntryDetail(db: Db, id: string): Promise<EntryDetail | null> {
+  const sale = (await db.all<DetailSaleRow>(sql`
+    SELECT id, day, source, kind, (voided_at IS NOT NULL) AS voided FROM sales WHERE id = ${id}
+  `))[0]
+  if (sale) {
+    const lines = await db.all<DetailSaleLineRow>(sql`
+      SELECT l.id, l.description, l.qty, l.amount_c, l.cost_c,
+             COALESCE((
+               SELECT SUM(rl.qty) FROM sale_lines rl
+               JOIN sales rs ON rs.id = rl.sale_id
+               WHERE rl.return_of = l.id AND rs.voided_at IS NULL
+             ), 0) AS returned_qty,
+             COALESCE((
+               SELECT SUM(rl.amount_c) FROM sale_lines rl
+               JOIN sales rs ON rs.id = rl.sale_id
+               WHERE rl.return_of = l.id AND rs.voided_at IS NULL
+             ), 0) AS returned_amount
+      FROM sale_lines l WHERE l.sale_id = ${id} ORDER BY l.line_no
+    `)
+    return {
+      id: sale.id,
+      type: 'sale',
+      day: sale.day,
+      source: sale.source,
+      voided: sale.voided === 1,
+      supplier: null,
+      lines: lines.map((line) => ({
+        saleLineId: line.id,
+        name: line.description,
+        qty: line.qty ?? 0,
+        amountC: line.amount_c,
+        costC: line.cost_c,
+        remainingQty: line.qty === null ? null : line.qty - line.returned_qty,
+        remainingAmountC: line.amount_c - line.returned_amount,
+      })),
+    }
+  }
+
+  const restock = (await db.all<DetailRestockRow>(sql`
+    SELECT id, day, supplier, (voided_at IS NOT NULL) AS voided FROM restocks WHERE id = ${id}
+  `))[0]
+  if (!restock) return null
+  const lines = await db.all<DetailRestockLineRow>(sql`
+    SELECT l.line_no, i.name AS description, l.qty, l.cost_c
+    FROM restock_lines l JOIN items i ON i.id = l.item_id
+    WHERE l.restock_id = ${id} ORDER BY l.line_no
+  `)
+  return {
+    id: restock.id,
+    type: 'restock',
+    day: restock.day,
+    source: 'app',
+    voided: restock.voided === 1,
+    supplier: restock.supplier,
+    lines: lines.map((line) => ({
+      saleLineId: null,
+      name: line.description,
+      qty: line.qty,
+      amountC: line.cost_c ?? 0,
+      costC: line.cost_c,
+      remainingQty: null,
+      remainingAmountC: null,
+    })),
   }
 }

@@ -65,7 +65,7 @@ describe('saveSale', () => {
     ],
   }
 
-  test('saves a sale and its lines with cost copied from the latest restock', async () => {
+  test('saves a sale and its lines with restock cost scaled by quantity', async () => {
     const db = getDb(env.DB)
     await saveRestock(db, {
       id: 'restock-1',
@@ -83,7 +83,7 @@ describe('saveSale', () => {
       'SELECT line_no, description, qty, amount_c, cost_c, stock_at FROM sale_lines ORDER BY line_no',
     ).all()
     expect(lines.results).toEqual([
-      { line_no: 1, description: 'Sheets', qty: 2, amount_c: 1200, cost_c: 5000, stock_at: now },
+      { line_no: 1, description: 'Sheets', qty: 2, amount_c: 1200, cost_c: 1000, stock_at: now },
       { line_no: 2, description: 'Bracelet', qty: 1, amount_c: 1300, cost_c: null, stock_at: now },
     ])
   })
