@@ -9,14 +9,37 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "astro": "astro"
+    "astro": "astro",
+    "check": "cf workers types && astro check",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:db": "vitest run --project db",
+    "test:e2e": "playwright test --pass-with-no-tests",
+    "db:generate": "drizzle-kit generate",
+    "import:check": "node scripts/import-history.ts check",
+    "import:apply": "node scripts/import-history.ts apply"
   },
   "dependencies": {
+    "@astrojs/cloudflare": "15.0.0",
     "@astrojs/solid-js": "^8.0.1",
+    "@better-auth/drizzle-adapter": "1.7.32",
     "@solidjs/web": "^2.0.6",
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.5.2",
+    "better-auth": "1.7.32",
+    "cf": "1.4.0",
+    "drizzle-orm": "1.0.0-rc.6",
     "solid-js": "^2.0.6",
     "tailwindcss": "^4.3.5"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "@cloudflare/vitest-plugin": "1.13.2",
+    "@playwright/test": "1.66.1",
+    "drizzle-kit": "1.0.0-rc.6",
+    "fast-xml-parser": "5.12.2",
+    "fflate": "0.8.4",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
   }
 }

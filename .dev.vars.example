@@ -1,0 +1,7 @@
+# Copy to .dev.vars and fill in. Never commit .dev.vars.
+# At least 32 random characters, e.g. from: openssl rand -base64 32
+BETTER_AUTH_SECRET=
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+# Comma-separated; an empty list approves nobody.
+APPROVED_EMAILS=
