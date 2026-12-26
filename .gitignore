@@ -34,3 +34,6 @@ pnpm-debug.log*
 test-results/
 playwright-report/
 .omo/evidence/
+
+# agent state (plan archive and evidence - never commit shop data)
+.omo/

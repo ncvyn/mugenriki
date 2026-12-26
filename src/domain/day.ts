@@ -52,3 +52,39 @@ export function monthOfManilaDay(day: string): string {
   parseDay(day)
   return day.slice(0, 7)
 }
+
+function parseMonth(month: string): { year: number; month: number } {
+  const match = /^(\d{4})-(\d{2})$/.exec(month)
+  if (!match) throw new RangeError(`Invalid month: ${month}`)
+  const year = Number(match[1])
+  const monthNumber = Number(match[2])
+  if (year < 1 || monthNumber < 1 || monthNumber > 12) {
+    throw new RangeError(`Invalid month: ${month}`)
+  }
+  return { year, month: monthNumber }
+}
+
+export function isValidManilaMonth(month: string): boolean {
+  try {
+    parseMonth(month)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function daysInManilaMonth(month: string): string[] {
+  const { year, month: monthNumber } = parseMonth(month)
+  const dayCount = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate()
+  return Array.from(
+    { length: dayCount },
+    (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`,
+  )
+}
+
+export function startOfNextManilaMonth(month: string): string {
+  const { year, month: monthNumber } = parseMonth(month)
+  return monthNumber === 12
+    ? `${year + 1}-01`
+    : `${year}-${String(monthNumber + 1).padStart(2, '0')}`
+}

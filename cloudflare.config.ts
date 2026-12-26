@@ -10,8 +10,7 @@ export default defineConfig(({ mode }) => ({
       DB: bindings.d1({ name: 'mugenriki-db' }),
       BETTER_AUTH_URL: bindings.text(
         mode === 'production'
-          ? // Replace YOUR-SUBDOMAIN with the account's workers.dev subdomain before deploying.
-            'https://mugenriki.YOUR-SUBDOMAIN.workers.dev'
+          ? 'https://mugenriki.ncvyn.workers.dev'
           : 'http://localhost:4321'
       ),
       BETTER_AUTH_SECRET: bindings.secret(),
