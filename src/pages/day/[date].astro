@@ -1,0 +1,21 @@
+---
+import App from '@/layouts/App.astro'
+import { addDays, isValidManilaDay } from '@/domain/day'
+
+const date = Astro.params['date'] ?? ''
+if (!isValidManilaDay(date)) {
+  return new Response(null, { status: 404, statusText: 'Not found' })
+}
+
+const previous = addDays(date, -1)
+const next = addDays(date, 1)
+---
+
+<App title={date}>
+  <h1 class="mb-3 text-xl font-bold">{date}</h1>
+  <nav aria-label="Day" class="mb-4 flex gap-4">
+    <a class="underline" href={`/day/${previous}`}>← {previous}</a>
+    <a class="underline" href={`/day/${next}`}>{next} →</a>
+  </nav>
+  <p>No entries recorded for this day yet.</p>
+</App>

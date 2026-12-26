@@ -1,31 +1,5 @@
 ---
-const user = Astro.locals.user
+import { manilaDayOf } from '@/domain/day'
+
+return Astro.redirect(`/day/${manilaDayOf(Date.now())}`)
 ---
-
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width" />
-    <title>Mugenriki</title>
-  </head>
-  <body>
-    <main>
-      <h1>Mugenriki</h1>
-      <p>Signed in as {user?.name} ({user?.email}).</p>
-      <button id="sign-out" type="button">Sign out</button>
-    </main>
-    <script>
-      import { createAuthClient } from 'better-auth/client'
-
-      const authClient = createAuthClient({
-        baseURL: window.location.origin,
-      })
-
-      document.querySelector('#sign-out')?.addEventListener('click', async () => {
-        await authClient.signOut()
-        window.location.href = '/login'
-      })
-    </script>
-  </body>
-</html>
