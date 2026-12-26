@@ -1,0 +1,49 @@
+---
+const error = Astro.url.searchParams.get('error')
+
+const errorMessages: Record<string, string> = {
+  not_approved:
+    'That Google account is not on the approved list. Ask the shop owner to add it.',
+  email_not_verified:
+    'That Google account email is not verified, so sign-in was refused.',
+  access_denied: 'Google sign-in was cancelled.',
+}
+
+const message = error
+  ? (errorMessages[error] ?? 'Sign-in failed. Please try again.')
+  : null
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Sign in - Mugenriki</title>
+  </head>
+  <body>
+    <main>
+      <h1>Mugenriki shop</h1>
+      <p>Sign in with an approved Google account.</p>
+      {message && <p role="alert">{message}</p>}
+      <button id="google-sign-in" type="button">Sign in with Google</button>
+    </main>
+    <script>
+      import { createAuthClient } from 'better-auth/client'
+
+      const authClient = createAuthClient({
+        baseURL: window.location.origin,
+      })
+
+      document
+        .querySelector('#google-sign-in')
+        ?.addEventListener('click', async () => {
+          await authClient.signIn.social({
+            provider: 'google',
+            callbackURL: '/',
+            errorCallbackURL: '/login',
+          })
+        })
+    </script>
+  </body>
+</html>
