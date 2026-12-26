@@ -11,6 +11,5 @@
       "version": "22",
       "pnpmVersion": "latest"
     }
-  },
-  "updateContentCommand": "pnpm install --frozen-lockfile"
+  }
 }
