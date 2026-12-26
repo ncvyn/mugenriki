@@ -1,0 +1,125 @@
+import { sql } from 'drizzle-orm'
+import { endOfManilaDay, manilaDayOf } from '@/domain/day'
+import { canonicalJson, sha256Hex } from '@/domain/hash'
+import type { SaleInput } from '@/domain/schemas'
+import { ensureItem } from './items'
+import { saleLines, sales } from './schema'
+import type { Db } from './client'
+
+export type SaveResult =
+  | { status: 'saved' }
+  | { status: 'already-saved' }
+  | { status: 'conflict'; reason: string }
+  | { status: 'rejected'; reason: string }
+
+export async function saleRequestHash(input: SaleInput): Promise<string> {
+  return sha256Hex(canonicalJson({ day: input.day, lines: input.lines }))
+}
+
+export function stockTimeFor(day: string, now: number): number {
+  return day === manilaDayOf(now) ? now : endOfManilaDay(day)
+}
+
+interface KnownCostRow {
+  item_id: string
+  cost_c: number
+  stock_at: number
+}
+
+async function latestKnownCosts(db: Db, itemIds: string[], upTo: number): Promise<Map<string, number>> {
+  if (itemIds.length === 0) return new Map()
+  const idList = sql.join(
+    itemIds.map((id) => sql`${id}`),
+    sql`, `,
+  )
+  const rows = await db.all<KnownCostRow>(sql`
+    SELECT rl.item_id, rl.cost_c, rl.stock_at
+    FROM restock_lines rl
+    JOIN restocks r ON r.id = rl.restock_id
+    WHERE r.voided_at IS NULL
+      AND rl.cost_c IS NOT NULL
+      AND rl.stock_at <= ${upTo}
+      AND rl.item_id IN (${idList})
+    ORDER BY rl.stock_at DESC
+  `)
+  const costs = new Map<string, number>()
+  for (const row of rows) {
+    if (!costs.has(row.item_id)) costs.set(row.item_id, row.cost_c)
+  }
+  return costs
+}
+
+/**
+ * Saves a sale as one batch of plain inserts. The id comes from the client
+ * draft and the request hash from the canonical payload, so submitting the
+ * same draft twice yields "already-saved" instead of a second sale; the same
+ * id with different content is a conflict. Cost is copied at save time from
+ * the latest live restock line at or before the sale's stock time and is
+ * never rewritten afterwards.
+ */
+export async function saveSale(
+  db: Db,
+  input: SaleInput,
+  authorId: string,
+  now: number = Date.now(),
+): Promise<SaveResult> {
+  const requestHash = await saleRequestHash(input)
+  const stockAt = stockTimeFor(input.day, now)
+  const itemIds: string[] = []
+  const resolvedNames: string[] = []
+  for (const line of input.lines) {
+    const itemId = await ensureItem(db, line.name)
+    itemIds.push(itemId)
+    resolvedNames.push(line.name.trim().replace(/\s+/g, ' '))
+  }
+  const costs = await latestKnownCosts(db, itemIds, stockAt)
+
+  try {
+    await db.batch([
+      db.insert(sales).values({
+        id: input.id,
+        requestHash,
+        createdBy: authorId,
+        createdAt: now,
+        source: 'app',
+        kind: 'sale',
+        day: input.day,
+      }),
+      ...input.lines.map((line, index) =>
+        db.insert(saleLines).values({
+          saleId: input.id,
+          lineNo: index + 1,
+          itemId: itemIds[index] as string,
+          description: resolvedNames[index] as string,
+          qty: line.qty,
+          amountC: line.amountC,
+          costC: costs.get(itemIds[index] as string) ?? null,
+          stockAt,
+          restock: false,
+        }),
+      ),
+    ])
+    return { status: 'saved' }
+  } catch (error) {
+    return classifyInsertError(db, input.id, requestHash, authorId, error)
+  }
+}
+
+export async function classifyInsertError(
+  db: Db,
+  id: string,
+  requestHash: string,
+  authorId: string,
+  error: unknown,
+): Promise<SaveResult> {
+  const existing = await db
+    .select({ requestHash: sales.requestHash, createdBy: sales.createdBy })
+    .from(sales)
+    .where(sql`${sales.id} = ${id}`)
+  const row = existing[0]
+  if (row && row.requestHash === requestHash && row.createdBy === authorId) {
+    return { status: 'already-saved' }
+  }
+  if (row) return { status: 'conflict', reason: 'This entry id already exists with different content' }
+  return { status: 'rejected', reason: error instanceof Error ? error.message : String(error) }
+}

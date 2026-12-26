@@ -1,18 +1,19 @@
 import { describe, expect, test } from 'vitest'
-import { saleInputSchema } from '@/domain/schemas'
+import { restockInputSchema, saleInputSchema } from '@/domain/schemas'
 
-const line = { itemId: 'item-1', qty: 1, amountC: 100 }
+const saleLine = { name: 'Bracelet', qty: 1, amountC: 100 }
+const restockLine = { name: 'Bracelet', qty: 5, costC: null }
 
 describe('sale input schema', () => {
   test('accepts 1 to 50 valid lines', () => {
     expect(
-      saleInputSchema.parse({ id: 'sale-1', day: '2026-08-12', lines: [line] }),
+      saleInputSchema.parse({ id: 'sale-1', day: '2026-08-12', lines: [saleLine] }),
     ).toMatchObject({ id: 'sale-1', day: '2026-08-12' })
     expect(
       saleInputSchema.safeParse({
         id: 'sale-2',
         day: '2026-08-12',
-        lines: Array.from({ length: 50 }, () => line),
+        lines: Array.from({ length: 50 }, () => saleLine),
       }).success,
     ).toBe(true)
   })
@@ -25,7 +26,7 @@ describe('sale input schema', () => {
       saleInputSchema.safeParse({
         id: 's',
         day: '2026-08-12',
-        lines: Array.from({ length: 51 }, () => line),
+        lines: Array.from({ length: 51 }, () => saleLine),
       }).success,
     ).toBe(false)
   })
@@ -36,43 +37,95 @@ describe('sale input schema', () => {
         saleInputSchema.safeParse({
           id: 's',
           day: '2026-08-12',
-          lines: [{ ...line, qty }],
+          lines: [{ ...saleLine, qty }],
         }).success,
       ).toBe(false)
     }
   })
 
-  test('requires amounts >= 0', () => {
+  test('requires amounts >= 0 and trims names', () => {
     expect(
       saleInputSchema.safeParse({
         id: 's',
         day: '2026-08-12',
-        lines: [{ ...line, amountC: -1 }],
+        lines: [{ ...saleLine, amountC: -1 }],
       }).success,
     ).toBe(false)
+    expect(
+      saleInputSchema.parse({
+        id: 's',
+        day: '2026-08-12',
+        lines: [{ ...saleLine, name: '  Sheets  ' }],
+      }).lines[0],
+    ).toMatchObject({ name: 'Sheets' })
   })
 
-  test('rejects unknown author or cost fields', () => {
+  test('rejects unknown fields, so authors and costs cannot be forged', () => {
     expect(
       saleInputSchema.safeParse({
         id: 's',
         day: '2026-08-12',
         author: 'someone',
-        lines: [line],
+        lines: [saleLine],
       }).success,
     ).toBe(false)
     expect(
       saleInputSchema.safeParse({
         id: 's',
         day: '2026-08-12',
-        lines: [{ ...line, costC: 0 }],
+        lines: [{ ...saleLine, costC: 0 }],
       }).success,
     ).toBe(false)
   })
 
   test('rejects invalid days', () => {
     expect(
-      saleInputSchema.safeParse({ id: 's', day: '2026-13-01', lines: [line] }).success,
+      saleInputSchema.safeParse({ id: 's', day: '2026-13-01', lines: [saleLine] }).success,
+    ).toBe(false)
+  })
+})
+
+describe('restock input schema', () => {
+  test('accepts lines with unknown cost and an optional supplier', () => {
+    expect(
+      restockInputSchema.parse({
+        id: 'restock-1',
+        day: '2026-08-12',
+        supplier: 'Supplier Co',
+        lines: [{ name: 'Sheets', qty: 10, costC: 6000 }],
+      }),
+    ).toMatchObject({ supplier: 'Supplier Co' })
+    expect(
+      restockInputSchema.safeParse({
+        id: 'restock-2',
+        day: '2026-08-12',
+        lines: [restockLine],
+      }).success,
+    ).toBe(true)
+  })
+
+  test('rejects negative cost, zero quantity and unknown fields', () => {
+    expect(
+      restockInputSchema.safeParse({
+        id: 's',
+        day: '2026-08-12',
+        lines: [{ name: 'Sheets', qty: 1, costC: -1 }],
+      }).success,
+    ).toBe(false)
+    expect(
+      restockInputSchema.safeParse({
+        id: 's',
+        day: '2026-08-12',
+        lines: [{ name: 'Sheets', qty: 0, costC: null }],
+      }).success,
+    ).toBe(false)
+    expect(
+      restockInputSchema.safeParse({
+        id: 's',
+        day: '2026-08-12',
+        createdBy: 'someone',
+        lines: [restockLine],
+      }).success,
     ).toBe(false)
   })
 })

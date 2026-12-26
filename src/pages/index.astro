@@ -1,5 +1,18 @@
 ---
-import { manilaDayOf } from '@/domain/day'
-
-return Astro.redirect(`/day/${manilaDayOf(Date.now())}`)
+import App from '@/layouts/App.astro'
+import AddView from '@/components/views/AddView.astro'
+import OverviewView from '@/components/views/OverviewView.astro'
+import TransactionsView from '@/components/views/TransactionsView.astro'
 ---
+
+<App title="Mugenriki">
+  <TransactionsView />
+  <AddView />
+  <OverviewView />
+</App>
+
+<script>
+  import { initSpa } from '@/scripts/spa'
+
+  initSpa()
+</script>

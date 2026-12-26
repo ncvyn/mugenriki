@@ -19,7 +19,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   )
 
   if (!user) {
-    if (pathname === '/_actions' || pathname.startsWith('/_actions/')) {
+    if (pathname === '/_actions' || pathname.startsWith('/_actions/') || pathname.startsWith('/api/')) {
       return new Response(JSON.stringify({ error: 'Unauthorized' }), {
         status: 401,
         headers: { 'content-type': 'application/json' },

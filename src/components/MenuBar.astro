@@ -1,0 +1,29 @@
+---
+interface ViewLink {
+  view: string
+  label: string
+}
+
+const views: ViewLink[] = [
+  { view: 'transactions', label: 'Transactions' },
+  { view: 'add', label: 'Add' },
+  { view: 'overview', label: 'AI overview' },
+]
+---
+
+<nav aria-label="Main">
+  <ul class="flex flex-wrap gap-2">
+    {views.map((view) => (
+      <li>
+        <button
+          type="button"
+          class="rounded border border-gray-400 px-3 py-1 aria-current-page:bg-gray-700 aria-current-page:text-white"
+          data-view-button={view.view}
+          aria-controls={`view-${view.view}`}
+        >
+          {view.label}
+        </button>
+      </li>
+    ))}
+  </ul>
+</nav>

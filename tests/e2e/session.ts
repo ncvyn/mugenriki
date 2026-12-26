@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 
 const D1_STATE_DIR = '.cloudflare/state/v3/d1/miniflare-D1DatabaseObject'
 
-function localD1Path(): string {
+export function localD1Path(): string {
   const files = readdirSync(D1_STATE_DIR).filter(
     (name) => name.endsWith('.sqlite') && name !== 'metadata.sqlite',
   )
