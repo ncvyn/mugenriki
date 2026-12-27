@@ -1,3 +1,4 @@
+import { actions } from 'astro:actions'
 import { manilaDayOf, monthOfManilaDay } from '@/domain/day'
 import { formatPeso } from '@/domain/money'
 import { appendChildren, clearChildren, requireElement } from './dom'
@@ -8,12 +9,53 @@ interface OverviewJson {
   totals: { salesC: number; returnsC: number; expensesC: number; netC: number }
 }
 
+interface ReportsJson {
+  ym: string
+  reports: { ym: string; generatedAt: number; summary: string }[]
+}
+
 export function setupOverview(): void {
   const container = requireElement<HTMLDivElement>('#overview-content')
   const monthInput = requireElement<HTMLInputElement>('#overview-month')
+  const generateButton = requireElement<HTMLButtonElement>('#generate-report')
+  const reportStatus = requireElement<HTMLParagraphElement>('#report-status')
+  const reportsContent = requireElement<HTMLDivElement>('#reports-content')
+  reportStatus.classList.add('text-sm')
+
+  const currentYm = () => monthInput.value || monthOfManilaDay(manilaDayOf(Date.now()))
+
+  const setStatus = (message: string, isError: boolean) => {
+    // The hidden attribute only carries the initial state from the markup;
+    // afterwards the Tailwind hidden class governs visibility (the two are
+    // independent - a recorded repo gotcha).
+    reportStatus.hidden = false
+    reportStatus.classList.toggle('hidden', false)
+    reportStatus.classList.toggle('text-red-700', isError)
+    reportStatus.textContent = message
+  }
+
+  const loadReports = async () => {
+    const response = await fetch(`/api/reports?ym=${encodeURIComponent(currentYm())}`)
+    if (!response.ok) throw new Error(`Could not load saved reports (${response.status})`)
+    const json = (await response.json()) as ReportsJson
+
+    clearChildren(reportsContent)
+    if (json.reports.length === 0) {
+      const empty = document.createElement('p')
+      empty.textContent = 'No reports yet.'
+      reportsContent.appendChild(empty)
+      return
+    }
+    for (const report of json.reports) {
+      const entry = document.createElement('p')
+      entry.className = 'mb-1 text-sm'
+      entry.textContent = `${manilaDayOf(report.generatedAt)} — ${report.summary}`
+      reportsContent.appendChild(entry)
+    }
+  }
 
   const load = async () => {
-    const ym = monthInput.value || monthOfManilaDay(manilaDayOf(Date.now()))
+    const ym = currentYm()
     const response = await fetch(`/api/overview?ym=${encodeURIComponent(ym)}`)
     if (!response.ok) throw new Error(`Could not load the overview (${response.status})`)
     const overview = (await response.json()) as OverviewJson
@@ -59,10 +101,25 @@ export function setupOverview(): void {
     container.appendChild(table)
   }
 
-  monthInput.addEventListener('change', () => {
+  const refresh = () => {
     void load().catch((error: unknown) => console.error(error))
-  })
-  requireElement('[data-view-button="overview"]').addEventListener('click', () => {
-    void load().catch((error: unknown) => console.error(error))
+    void loadReports().catch((error: unknown) => console.error(error))
+  }
+
+  monthInput.addEventListener('change', refresh)
+  requireElement('[data-view-button="overview"]').addEventListener('click', refresh)
+
+  generateButton.addEventListener('click', () => {
+    void (async () => {
+      const result = await actions.generateReport({ ym: currentYm() })
+      if (result.error) {
+        setStatus(result.error.message, true)
+        return
+      }
+      setStatus('Saved.', false)
+      await loadReports()
+    })().catch((error: unknown) =>
+      setStatus(error instanceof Error ? error.message : String(error), true),
+    )
   })
 }

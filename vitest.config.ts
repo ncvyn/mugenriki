@@ -31,6 +31,7 @@ export default defineConfig({
                 compatibilityDate: '2026-09-23',
                 compatibilityFlags: ['nodejs_compat'],
                 d1Databases: ['DB'],
+                r2Buckets: ['REPORTS'],
                 bindings: {
                   BETTER_AUTH_URL: 'http://localhost:4321',
                   BETTER_AUTH_SECRET: 'test-secret-that-is-at-least-32-characters',

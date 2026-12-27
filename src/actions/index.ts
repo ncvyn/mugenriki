@@ -8,6 +8,7 @@ import {
   saveRestockAction,
   voidRestockAction,
 } from './restocks'
+import { generateReportAction } from './reports'
 import {
   replaceSaleAction,
   saveReturnAction,
@@ -34,4 +35,5 @@ export const server = {
   saveStockCount: saveStockCountAction,
   voidStockCount: voidStockCountAction,
   setItemPrice: setItemPriceAction,
+  generateReport: generateReportAction,
 }

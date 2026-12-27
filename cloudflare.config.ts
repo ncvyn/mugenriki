@@ -8,6 +8,8 @@ export default defineConfig(({ mode }) => ({
     observability: { enabled: true },
     env: {
       DB: bindings.d1({ name: 'mugenriki-db' }),
+      AI: bindings.ai({ dev: { remote: true } }),
+      REPORTS: bindings.r2(),
       BETTER_AUTH_URL: bindings.text(
         mode === 'production'
           ? 'https://mugenriki.ncvyn.workers.dev'

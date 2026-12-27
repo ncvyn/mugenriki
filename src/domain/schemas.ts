@@ -1,5 +1,5 @@
 import { z } from 'astro/zod'
-import { isValidManilaDay } from './day'
+import { isValidManilaDay, isValidManilaMonth } from './day'
 
 const safeInt = z.number().int().refine(Number.isSafeInteger, 'Must be a safe integer')
 
@@ -155,6 +155,12 @@ export const itemPriceInputSchema = z
   .strict()
 
 export type ItemPriceInput = z.infer<typeof itemPriceInputSchema>
+
+export const reportInputSchema = z
+  .object({
+    ym: z.string().refine(isValidManilaMonth, 'Invalid month'),
+  })
+  .strict()
 
 export type SaleInput = z.infer<typeof saleInputSchema>
 export type SaleLineInput = z.infer<typeof saleLineInputSchema>
