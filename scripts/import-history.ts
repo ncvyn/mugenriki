@@ -17,23 +17,26 @@ import type { MonthlySummary } from './import-xlsx.ts'
  *     prints the import summary and writes import-exceptions.json.
  *     Never touches a database.
  *
- *   node scripts/import-history.ts apply [--local | --remote]
+ *   node scripts/import-history.ts apply [--local | --remote] [--database <name>]
  *     Applies the same statements. --local (the default) writes the preview
  *     D1 sqlite directly; --remote executes them through `cf d1 query` in
- *     batches. Ids are deterministic and every insert is INSERT OR IGNORE,
- *     so a re-run (full or partial, after a failed chunk) is a no-op.
+ *     batches. --database <name> overrides the remote database name (the
+ *     default 'mugenriki-db'). Ids are deterministic and every insert is
+ *     INSERT OR IGNORE, so a re-run (full or partial, after a failed chunk)
+ *     is a no-op.
  */
 
 const WORKBOOK_PATH = 'mugen 1.xlsx'
 const EXCEPTIONS_PATH = 'import-exceptions.json'
 const D1_STATE_DIR = '.cloudflare/state/v3/d1/miniflare-D1DatabaseObject'
-// Must match the D1 binding in cloudflare.config.ts.
+// Default remote database for `apply --remote`; must match the D1 binding in
+// cloudflare.config.ts. `--database <name>` overrides it.
 const REMOTE_D1_NAME = 'mugenriki-db'
 // cf d1 query takes the batch as one argv entry; stay far below the
 // per-argument limit by flushing a chunk well before 128 KiB.
 const REMOTE_CHUNK_BYTES = 80_000
 
-const USAGE = 'usage: import-history.ts check | apply [--local | --remote]'
+const USAGE = 'usage: import-history.ts check | apply [--local | --remote] [--database <name>]'
 
 function failUsage(message: string): never {
   console.error(`import-history: ${message}\n${USAGE}`)
@@ -147,23 +150,26 @@ function runCf(args: readonly string[]): Promise<{ stdout: string; code: number 
   })
 }
 
-async function remoteDatabaseId(): Promise<string> {
+async function remoteDatabaseId(databaseName: string): Promise<string> {
   const { stdout, code } = await runCf(['d1', 'list'])
   if (code !== 0) throw new Error(`\`cf d1 list\` exited with ${code}`)
   const parsed = JSON.parse(stdout) as unknown
   const listing = Array.isArray(parsed) ? parsed : ((parsed as { result?: unknown[] }).result ?? [])
   const entry = (listing as { name?: string; id?: string; uuid?: string }[]).find(
-    (database) => database.name === REMOTE_D1_NAME,
+    (database) => database.name === databaseName,
   )
   const id = entry?.id ?? entry?.uuid
   if (id === undefined) {
-    throw new Error(`no D1 database named '${REMOTE_D1_NAME}' was found by \`cf d1 list\``)
+    throw new Error(`no D1 database named '${databaseName}' was found by \`cf d1 list\``)
   }
   return id
 }
 
-async function applyRemote(statements: readonly SqlStatement[]): Promise<void> {
-  const databaseId = await remoteDatabaseId()
+async function applyRemote(
+  statements: readonly SqlStatement[],
+  databaseName: string,
+): Promise<void> {
+  const databaseId = await remoteDatabaseId(databaseName)
   const chunks: { sql: string; params: (string | number | null)[] }[][] = []
   let current: { sql: string; params: (string | number | null)[] }[] = []
   let bytes = 0
@@ -194,11 +200,21 @@ async function applyRemote(statements: readonly SqlStatement[]): Promise<void> {
 async function main(argv: readonly string[]): Promise<number> {
   const [mode, ...flags] = argv
   if (mode !== 'check' && mode !== 'apply') failUsage(`unknown mode '${mode ?? ''}'`)
+  if (mode !== 'apply' && flags.includes('--database')) {
+    failUsage("flag '--database' only applies to apply mode")
+  }
   let remote = false
-  for (const flag of flags) {
+  let database = REMOTE_D1_NAME
+  for (let index = 0; index < flags.length; index += 1) {
+    const flag = flags[index]
     if (flag === '--local') remote = false
     else if (flag === '--remote') remote = true
-    else failUsage(`unknown flag '${flag}'`)
+    else if (flag === '--database') {
+      const value = flags[index + 1]
+      if (value === undefined) failUsage("flag '--database' requires a value")
+      database = value
+      index += 1
+    } else failUsage(`unknown flag '${flag}'`)
   }
 
   const { plan, monthly } = await loadWorkbook()
@@ -207,7 +223,7 @@ async function main(argv: readonly string[]): Promise<number> {
   if (mode === 'check') return 0
 
   const statements = importStatements(plan)
-  if (remote) await applyRemote(statements)
+  if (remote) await applyRemote(statements, database)
   else await applyLocal(statements)
   console.log(
     `applied ${plan.items.length} items, ${plan.sales.length} sales, ` +
