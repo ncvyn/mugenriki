@@ -29,6 +29,7 @@ pnpm-debug.log*
 
 # spreadsheet import output
 .import/
+import-exceptions.json
 
 # test and agent output
 test-results/

@@ -23,5 +23,8 @@ export const voidStockCountAction = defineAction({
 
 export const setItemPriceAction = defineAction({
   input: itemPriceInputSchema,
-  handler: async (input) => mapResult(await setItemPrice(getDb(env.DB), input)),
+  handler: async (input, context) => {
+    requireUser(context)
+    return mapResult(await setItemPrice(getDb(env.DB), input))
+  },
 })
