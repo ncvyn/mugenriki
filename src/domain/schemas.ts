@@ -7,6 +7,14 @@ export const daySchema = z.string().refine(isValidManilaDay, 'Invalid day')
 
 export const itemNameSchema = z.string().trim().min(1).max(200)
 
+export function itemKey(name: string): string {
+  return name.trim().replace(/\s+/g, ' ').toLowerCase()
+}
+
+/** A backdated entry's position relative to that day's stock count. Absent
+ * means 'after' (end of day), which was the behaviour before counts existed. */
+export const countRelationSchema = z.enum(['before', 'after'])
+
 export const saleLineInputSchema = z
   .object({
     name: itemNameSchema,
@@ -19,6 +27,7 @@ export const saleInputSchema = z
   .object({
     id: z.string().min(1),
     day: daySchema,
+    countRelation: countRelationSchema.optional(),
     lines: z.array(saleLineInputSchema).min(1).max(50),
   })
   .strict()
@@ -41,6 +50,7 @@ export const restockInputSchema = z
   .object({
     id: z.string().min(1),
     day: daySchema,
+    countRelation: countRelationSchema.optional(),
     supplier: z.string().trim().max(200).optional(),
     lines: z.array(restockLineInputSchema).min(1).max(50),
   })
@@ -78,6 +88,7 @@ export const returnInputSchema = z
   .object({
     id: z.string().min(1),
     day: daySchema,
+    countRelation: countRelationSchema.optional(),
     saleId: z.string().min(1).optional(),
     resalable: z.boolean(),
     lines: z.array(returnLineInputSchema).min(1).max(50),
@@ -125,6 +136,25 @@ export const replaceExpenseInputSchema = expenseInputSchema.extend({
 })
 
 export type ReplaceExpenseInput = z.infer<typeof replaceExpenseInputSchema>
+
+export const stockCountInputSchema = z
+  .object({
+    id: z.string().min(1),
+    name: itemNameSchema,
+    qty: safeInt.min(0),
+  })
+  .strict()
+
+export type StockCountInput = z.infer<typeof stockCountInputSchema>
+
+export const itemPriceInputSchema = z
+  .object({
+    id: z.string().min(1),
+    priceC: safeInt.min(0).nullable(),
+  })
+  .strict()
+
+export type ItemPriceInput = z.infer<typeof itemPriceInputSchema>
 
 export type SaleInput = z.infer<typeof saleInputSchema>
 export type SaleLineInput = z.infer<typeof saleLineInputSchema>

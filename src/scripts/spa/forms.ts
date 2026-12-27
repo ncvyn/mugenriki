@@ -1,8 +1,12 @@
-import { actions } from 'astro:actions'
 import { manilaDayOf } from '@/domain/day'
 import { formatPeso, parsePeso } from '@/domain/money'
 import { clearDraft, openDraft, saveDraft, type DraftKind, type StorageLike } from '@/islands/draft'
 import { clearChildren, requireElement } from './dom'
+import { loadItems, needsCountQuestion } from './items'
+import { type FormSubmitInput, type SubmitResult } from './submits'
+
+export { saleSubmits, restockSubmits } from './submits'
+export type { FormSubmitInput, SubmitResult } from './submits'
 
 export interface LineDraft {
   name: string
@@ -24,11 +28,6 @@ export interface CorrectionDetail {
   supplier: string | null
   lines: { name: string; qty: number; amountC: number; costC: number | null }[]
 }
-
-export type SubmitResult = Promise<{
-  data?: { status: string } | undefined
-  error?: { message: string } | undefined
-}>
 
 const emptyLine = (): LineDraft => ({ name: '', qty: '1', amount: '', cost: '' })
 
@@ -68,7 +67,18 @@ export function setupEntryForm(
   const statusDisplay = requireElement<HTMLElement>('[data-status]', form)
   const dayInput = requireElement<HTMLInputElement>('[data-field="day"]', form)
   const supplierInput = form.querySelector<HTMLInputElement>('[data-field="supplier"]')
+  const countQuestion = form.querySelector<HTMLElement>('[data-count-question]')
   const isSale = kind === 'sale'
+
+  const refreshCountQuestion = () => {
+    if (!countQuestion) return
+    void loadItems()
+      .then((items) => {
+        const names = lines().map((line) => lineState(line).name)
+        countQuestion.classList.toggle('hidden', !needsCountQuestion(names, dayInput.value, items))
+      })
+      .catch(() => countQuestion.classList.toggle('hidden', true))
+  }
 
   let draft = openDraft<FormDraft>(storage(), kind, userId(), freshDraft())
 
@@ -135,7 +145,11 @@ export function setupEntryForm(
         : ''
     }
     if (discardButton) discardButton.classList.toggle('hidden', !isCorrection)
+    for (const radio of form.querySelectorAll<HTMLInputElement>('input[data-field="count-relation"]')) {
+      radio.checked = radio.value === 'after'
+    }
     updateTotal()
+    refreshCountQuestion()
   }
 
   form.addEventListener('click', (event) => {
@@ -162,7 +176,10 @@ export function setupEntryForm(
   form.addEventListener('input', () => {
     persist()
     updateTotal()
+    refreshCountQuestion()
   })
+
+  form.addEventListener('change', refreshCountQuestion)
 
   form.addEventListener('submit', (event) => {
     event.preventDefault()
@@ -196,6 +213,12 @@ export function setupEntryForm(
     }
 
     const replacesId = draft.data.replacesId ?? undefined
+    const relation =
+      countQuestion !== null && !countQuestion.classList.contains('hidden')
+        ? (form.querySelector<HTMLInputElement>('input[data-field="count-relation"]:checked')?.value as
+            | 'before'
+            | 'after')
+        : undefined
     void (async () => {
       const input = {
         id: draft.id,
@@ -203,6 +226,7 @@ export function setupEntryForm(
         lines: parsed,
         supplier: supplierInput?.value.trim() || undefined,
         replacesId,
+        countRelation: relation,
       }
       const result = replacesId === undefined ? await submits.save(input) : await submits.replace(input)
       if (result.error) {
@@ -249,53 +273,4 @@ export function setupEntryForm(
  */
 export function startCorrection(form: HTMLFormElement, detail: CorrectionDetail): void {
   form.dispatchEvent(new CustomEvent<CorrectionDetail>('correction:apply', { detail }))
-}
-
-export interface FormSubmitInput {
-  id: string
-  day: string
-  lines: unknown[]
-  supplier?: string | undefined
-  replacesId?: string | undefined
-}
-
-export function saleSubmits(): {
-  save: (input: FormSubmitInput) => SubmitResult
-  replace: (input: FormSubmitInput) => SubmitResult
-} {
-  return {
-    save: (input) =>
-      actions.saveSale({
-        id: input.id,
-        day: input.day,
-        lines: input.lines as { name: string; qty: number; amountC: number }[],
-      }),
-    replace: (input) =>
-      actions.replaceSale({
-        id: input.id,
-        day: input.day,
-        replacesId: input.replacesId as string,
-        lines: input.lines as { name: string; qty: number; amountC: number }[],
-      }),
-  }
-}
-
-export function restockSubmits(): {
-  save: (input: FormSubmitInput) => SubmitResult
-  replace: (input: FormSubmitInput) => SubmitResult
-} {
-  const lines = (input: FormSubmitInput) =>
-    input.lines as { name: string; qty: number; costC: number | null }[]
-  return {
-    save: (input) =>
-      actions.saveRestock({ id: input.id, day: input.day, supplier: input.supplier, lines: lines(input) }),
-    replace: (input) =>
-      actions.replaceRestock({
-        id: input.id,
-        day: input.day,
-        supplier: input.supplier,
-        replacesId: input.replacesId as string,
-        lines: lines(input),
-      }),
-  }
 }

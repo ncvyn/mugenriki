@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'vitest'
-import { expenseInputSchema, restockInputSchema, saleInputSchema } from '@/domain/schemas'
+import {
+  expenseInputSchema,
+  itemPriceInputSchema,
+  restockInputSchema,
+  returnInputSchema,
+  saleInputSchema,
+  stockCountInputSchema,
+} from '@/domain/schemas'
 
 const saleLine = { name: 'Bracelet', qty: 1, amountC: 100 }
 const restockLine = { name: 'Bracelet', qty: 5, costC: null }
@@ -150,5 +157,77 @@ describe('restock input schema', () => {
         lines: [restockLine],
       }).success,
     ).toBe(false)
+  })
+})
+
+describe('count relation on backdated entries', () => {
+  test('sale, restock and return inputs accept before or after, or none at all', () => {
+    const sale = { id: 's', day: '2026-08-12', lines: [saleLine] }
+    expect(saleInputSchema.safeParse({ ...sale, countRelation: 'before' }).success).toBe(true)
+    expect(saleInputSchema.safeParse({ ...sale, countRelation: 'after' }).success).toBe(true)
+    expect(saleInputSchema.parse(sale).countRelation).toBeUndefined()
+
+    const restock = { id: 'r', day: '2026-08-12', lines: [restockLine] }
+    expect(restockInputSchema.safeParse({ ...restock, countRelation: 'before' }).success).toBe(true)
+
+    const unlinkedReturn = {
+      id: 'ret',
+      day: '2026-08-12',
+      resalable: true,
+      lines: [{ name: 'Bracelet', qty: 1, amountC: 100 }],
+    }
+    expect(returnInputSchema.safeParse({ ...unlinkedReturn, countRelation: 'after' }).success).toBe(true)
+  })
+
+  test('rejects any other count relation value', () => {
+    for (const schema of [saleInputSchema, restockInputSchema]) {
+      expect(
+        schema.safeParse({
+          id: 's',
+          day: '2026-08-12',
+          countRelation: 'during',
+          lines: [saleLine],
+        }).success,
+      ).toBe(false)
+    }
+  })
+})
+
+describe('stock count input schema', () => {
+  test('accepts an id, a trimmed name and a non-negative whole quantity', () => {
+    expect(
+      stockCountInputSchema.parse({ id: 'count-1', name: '  Brake lever  ', qty: 5 }),
+    ).toMatchObject({ id: 'count-1', name: 'Brake lever', qty: 5 })
+    expect(stockCountInputSchema.safeParse({ id: 'count-2', name: 'Sheets', qty: 0 }).success).toBe(true)
+  })
+
+  test('rejects negative, fractional or unknown quantities, empty names and forged authors', () => {
+    for (const qty of [-1, 1.5]) {
+      expect(stockCountInputSchema.safeParse({ id: 'c', name: 'Sheets', qty }).success).toBe(false)
+    }
+    expect(stockCountInputSchema.safeParse({ id: 'c', name: '   ', qty: 1 }).success).toBe(false)
+    expect(
+      stockCountInputSchema.safeParse({ id: 'c', name: 'Sheets', qty: 1, createdBy: 'someone' }).success,
+    ).toBe(false)
+  })
+})
+
+describe('item price input schema', () => {
+  test('accepts a price in centavos or null to clear it', () => {
+    expect(itemPriceInputSchema.parse({ id: 'item-1', priceC: 6400 })).toMatchObject({
+      id: 'item-1',
+      priceC: 6400,
+    })
+    expect(itemPriceInputSchema.parse({ id: 'item-1', priceC: null })).toMatchObject({
+      id: 'item-1',
+      priceC: null,
+    })
+  })
+
+  test('rejects negative, fractional prices and unknown fields', () => {
+    for (const priceC of [-1, 1.5]) {
+      expect(itemPriceInputSchema.safeParse({ id: 'item-1', priceC }).success).toBe(false)
+    }
+    expect(itemPriceInputSchema.safeParse({ id: 'item-1', priceC: 0, createdBy: 'someone' }).success).toBe(false)
   })
 })

@@ -1,7 +1,10 @@
+import { setupCountForm } from './spa/count-form'
 import { requireElement } from './spa/dom'
 import { setupExpenseForm } from './spa/expense-form'
 import { setupEntryForm, restockSubmits, saleSubmits } from './spa/forms'
+import { loadItems } from './spa/items'
 import { setupOverview } from './spa/overview'
+import { setupStockSection } from './spa/stock'
 import { setupTransactions } from './spa/transactions'
 
 function setupViews(): void {
@@ -27,11 +30,9 @@ function setupViews(): void {
 
 function setupItemOptions(): void {
   const datalist = requireElement<HTMLDataListElement>('#item-options')
-  void fetch('/api/items')
-    .then(async (response) => {
-      if (!response.ok) throw new Error(String(response.status))
-      const data = (await response.json()) as { items: { id: string; name: string }[] }
-      for (const item of data.items) {
+  void loadItems()
+    .then((items) => {
+      for (const item of items) {
         const option = document.createElement('option')
         option.value = item.name
         datalist.appendChild(option)
@@ -44,8 +45,10 @@ export function initSpa(): void {
   setupViews()
   setupTransactions()
   setupOverview()
+  setupStockSection()
   setupItemOptions()
   setupEntryForm('sale', requireElement<HTMLFormElement>('#sale-form'), saleSubmits())
   setupEntryForm('restock', requireElement<HTMLFormElement>('#restock-form'), restockSubmits())
   setupExpenseForm(requireElement<HTMLFormElement>('#expense-form'))
+  setupCountForm(requireElement<HTMLFormElement>('#count-form'))
 }

@@ -3,8 +3,9 @@ import { scaleLineCost } from '@/domain/profit'
 import type { ReturnInput } from '@/domain/schemas'
 import { canonicalJson, sha256Hex } from '@/domain/hash'
 import { ensureItem } from './items'
+import { countAwareStockTimes } from './stock'
 import { saleLines, sales } from './schema'
-import { classifyInsertError, stockTimeFor } from './sales'
+import { classifyInsertError } from './sales'
 import type { Db } from './client'
 import type { SaveResult } from './sales'
 
@@ -60,7 +61,6 @@ export async function saveReturn(
   now: number = Date.now(),
 ): Promise<SaveResult> {
   const requestHash = await sha256Hex(canonicalJson(input))
-  const stockAt = stockTimeFor(input.day, now)
 
   interface NewLine {
     itemId: string | null
@@ -137,6 +137,14 @@ export async function saveReturn(
     }
   }
 
+  const stockByItem = await countAwareStockTimes(
+    db,
+    [...new Set(newLines.map((line) => line.itemId).filter((id): id is string => id !== null))],
+    input.day,
+    now,
+    input.countRelation,
+  )
+
   try {
     await db.batch([
       db.insert(sales).values({
@@ -157,7 +165,7 @@ export async function saveReturn(
           qty: line.qty,
           amountC: line.amountC,
           costC: line.costC,
-          stockAt,
+          stockAt: stockByItem.get(line.itemId as string) as number,
           restock: input.resalable,
           returnOf: line.returnOf,
         }),

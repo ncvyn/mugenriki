@@ -14,6 +14,11 @@ import {
   saveSaleAction,
   voidSaleAction,
 } from './sales'
+import {
+  saveStockCountAction,
+  setItemPriceAction,
+  voidStockCountAction,
+} from './stock'
 
 export const server = {
   saveSale: saveSaleAction,
@@ -26,4 +31,7 @@ export const server = {
   saveExpense: saveExpenseAction,
   replaceExpense: replaceExpenseAction,
   voidExpense: voidExpenseAction,
+  saveStockCount: saveStockCountAction,
+  voidStockCount: voidStockCountAction,
+  setItemPrice: setItemPriceAction,
 }

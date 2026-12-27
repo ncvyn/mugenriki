@@ -1,9 +1,9 @@
 import { sql } from 'drizzle-orm'
-import { endOfManilaDay, manilaDayOf } from '@/domain/day'
 import { canonicalJson, sha256Hex } from '@/domain/hash'
 import { scaleLineCost } from '@/domain/profit'
 import type { SaleInput } from '@/domain/schemas'
 import { ensureItem } from './items'
+import { countAwareStockTimes } from './stock'
 import { saleLines, sales } from './schema'
 import type { Db } from './client'
 
@@ -15,10 +15,6 @@ export type SaveResult =
 
 export async function saleRequestHash(input: SaleInput): Promise<string> {
   return sha256Hex(canonicalJson({ day: input.day, lines: input.lines }))
-}
-
-export function stockTimeFor(day: string, now: number): number {
-  return day === manilaDayOf(now) ? now : endOfManilaDay(day)
 }
 
 interface KnownCostRow {
@@ -75,7 +71,6 @@ export async function saveSale(
   now: number = Date.now(),
 ): Promise<SaveResult> {
   const requestHash = await saleRequestHash(input)
-  const stockAt = stockTimeFor(input.day, now)
   const itemIds: string[] = []
   const resolvedNames: string[] = []
   for (const line of input.lines) {
@@ -83,7 +78,16 @@ export async function saveSale(
     itemIds.push(itemId)
     resolvedNames.push(line.name.trim().replace(/\s+/g, ' '))
   }
-  const costs = await latestKnownCosts(db, itemIds, stockAt)
+  const stockByItem = await countAwareStockTimes(db, itemIds, input.day, now, input.countRelation)
+  const costs = new Map<string, RestockCostSource>()
+  for (const upTo of new Set(stockByItem.values())) {
+    const groupItems = [...stockByItem.entries()]
+      .filter(([, stockAt]) => stockAt === upTo)
+      .map(([itemId]) => itemId)
+    for (const [itemId, source] of await latestKnownCosts(db, groupItems, upTo)) {
+      costs.set(itemId, source)
+    }
+  }
 
   try {
     await db.batch([
@@ -107,7 +111,7 @@ export async function saveSale(
           qty: line.qty,
           amountC: line.amountC,
           costC: source ? scaleLineCost(source.costC, line.qty, source.qty) : null,
-          stockAt,
+          stockAt: stockByItem.get(itemId) as number,
           restock: false,
         })
       }),

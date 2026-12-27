@@ -5,7 +5,8 @@ import type { ReplaceExpenseInput, ReplaceRestockInput, ReplaceSaleInput } from 
 import { classifyExpenseError } from './expenses'
 import { ensureItem } from './items'
 import { expenses, restockLines, restocks, saleLines, sales } from './schema'
-import { classifyInsertError, latestKnownCosts, stockTimeFor } from './sales'
+import { classifyInsertError, latestKnownCosts } from './sales'
+import { countAwareStockTimes } from './stock'
 import type { Db } from './client'
 import type { RestockCostSource, SaveResult } from './sales'
 
@@ -121,9 +122,10 @@ export async function replaceSale(
     names.push(line.name.trim().replace(/\s+/g, ' '))
   }
 
+  const fallbackTimes = await countAwareStockTimes(db, itemIds, input.day, now, input.countRelation)
   const stockByItem = new Map<string, number>()
   for (const itemId of itemIds) {
-    stockByItem.set(itemId, originalStock.get(itemId) ?? stockTimeFor(input.day, now))
+    stockByItem.set(itemId, originalStock.get(itemId) ?? (fallbackTimes.get(itemId) as number))
   }
   const costs = new Map<string, RestockCostSource>()
   for (const upTo of new Set(stockByItem.values())) {
@@ -189,6 +191,7 @@ export async function replaceRestock(
   for (const line of input.lines) {
     itemIds.push(await ensureItem(db, line.name))
   }
+  const fallbackTimes = await countAwareStockTimes(db, itemIds, input.day, now, input.countRelation)
 
   try {
     await db.batch([
@@ -209,7 +212,7 @@ export async function replaceRestock(
           itemId,
           qty: line.qty,
           costC: line.costC,
-          stockAt: originalStock.get(itemId) ?? stockTimeFor(input.day, now),
+          stockAt: originalStock.get(itemId) ?? (fallbackTimes.get(itemId) as number),
         })
       }),
       db.run(sql`UPDATE restocks SET voided_at = ${now}, voided_by = ${authorId} WHERE id = ${input.replacesId} AND voided_at IS NULL`),

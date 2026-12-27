@@ -2,8 +2,8 @@ import { sql } from 'drizzle-orm'
 import { canonicalJson, sha256Hex } from '@/domain/hash'
 import type { RestockInput } from '@/domain/schemas'
 import { ensureItem } from './items'
+import { countAwareStockTimes } from './stock'
 import { restockLines, restocks } from './schema'
-import { stockTimeFor } from './sales'
 import type { Db } from './client'
 import type { SaveResult } from './sales'
 
@@ -23,11 +23,11 @@ export async function saveRestock(
   now: number = Date.now(),
 ): Promise<SaveResult> {
   const requestHash = await restockRequestHash(input)
-  const stockAt = stockTimeFor(input.day, now)
   const itemIds: string[] = []
   for (const line of input.lines) {
     itemIds.push(await ensureItem(db, line.name))
   }
+  const stockByItem = await countAwareStockTimes(db, itemIds, input.day, now, input.countRelation)
 
   try {
     await db.batch([
@@ -46,7 +46,7 @@ export async function saveRestock(
           itemId: itemIds[index] as string,
           qty: line.qty,
           costC: line.costC,
-          stockAt,
+          stockAt: stockByItem.get(itemIds[index] as string) as number,
         }),
       ),
     ])

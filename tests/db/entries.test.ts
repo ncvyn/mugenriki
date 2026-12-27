@@ -1,8 +1,10 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { getDb } from '@/db/client'
-import { ensureItem, itemKey, listItems } from '@/db/items'
-import { saveSale, stockTimeFor } from '@/db/sales'
+import { ensureItem, listItems } from '@/db/items'
+import { itemKey } from '@/domain/schemas'
+import { saveSale } from '@/db/sales'
+import { countAwareStockTimes } from '@/db/stock'
 import { saveRestock } from '@/db/restocks'
 import { decodeCursor, encodeCursor, listTransactions } from '@/db/transactions'
 import { endOfManilaDay, manilaDayOf } from '@/domain/day'
@@ -47,11 +49,14 @@ describe('ensureItem', () => {
   })
 })
 
-describe('stockTimeFor', () => {
-  test("today's entry uses submission time, backdated uses end of that day", () => {
+describe('countAwareStockTimes', () => {
+  test("today's entry uses submission time, backdated uses end of that day", async () => {
+    const db = getDb(env.DB)
     const today = manilaDayOf(now)
-    expect(stockTimeFor(today, now)).toBe(now)
-    expect(stockTimeFor('2026-08-12', now)).toBe(endOfManilaDay('2026-08-12'))
+    const times = await countAwareStockTimes(db, ['item-1'], today, now, undefined)
+    expect(times.get('item-1')).toBe(now)
+    const backdated = await countAwareStockTimes(db, ['item-1'], '2026-08-12', now, undefined)
+    expect(backdated.get('item-1')).toBe(endOfManilaDay('2026-08-12'))
   })
 })
 

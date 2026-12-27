@@ -1,10 +1,7 @@
 import { eq } from 'drizzle-orm'
+import { itemKey } from '@/domain/schemas'
 import { items } from './schema'
 import type { Db } from './client'
-
-export function itemKey(name: string): string {
-  return name.trim().replace(/\s+/g, ' ').toLowerCase()
-}
 
 /**
  * Finds the item whose normalised name matches, or creates it. New names get

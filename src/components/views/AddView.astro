@@ -11,6 +11,11 @@
         Date
         <input data-field="day" type="date" class="mt-1 block rounded border border-gray-400" required />
       </label>
+      <fieldset data-count-question class="hidden space-y-1 rounded border border-gray-300 p-2">
+        <legend class="text-sm">An item on this entry was counted on that day.</legend>
+        <label class="block text-sm"><input type="radio" name="count-relation" data-field="count-relation" value="after" checked /> After the count</label>
+        <label class="block text-sm"><input type="radio" name="count-relation" data-field="count-relation" value="before" /> Before the count (the count already includes it)</label>
+      </fieldset>
       <div data-lines class="space-y-2"></div>
       <button data-add-line type="button" class="rounded border border-gray-400 px-2 py-1">Add line</button>
       <p data-total class="font-semibold" aria-live="polite">Total: ₱0.00</p>
@@ -45,6 +50,11 @@
         Date
         <input data-field="day" type="date" class="mt-1 block rounded border border-gray-400" required />
       </label>
+      <fieldset data-count-question class="hidden space-y-1 rounded border border-gray-300 p-2">
+        <legend class="text-sm">An item on this entry was counted on that day.</legend>
+        <label class="block text-sm"><input type="radio" name="count-relation" data-field="count-relation" value="after" checked /> After the count</label>
+        <label class="block text-sm"><input type="radio" name="count-relation" data-field="count-relation" value="before" /> Before the count (the count already includes it)</label>
+      </fieldset>
       <label class="block">
         Supplier (optional)
         <input data-field="supplier" class="mt-1 block w-full rounded border border-gray-400" />
@@ -92,6 +102,23 @@
         <input data-field="amount" inputmode="decimal" class="mt-1 block w-full rounded border border-gray-400" required />
       </label>
       <button type="submit" class="rounded bg-gray-700 px-3 py-1 text-white">Save expense</button>
+      <p data-status role="status" aria-live="polite" class="min-h-6 text-sm"></p>
+    </fieldset>
+  </form>
+
+  <form id="count-form" class="max-w-xl space-y-3" novalidate>
+    <fieldset class="space-y-3">
+      <legend class="font-semibold">Count stock</legend>
+      <label class="block">
+        Item
+        <input data-field="name" list="item-options" class="mt-1 block w-full rounded border border-gray-400" required />
+      </label>
+      <label class="block">
+        Counted qty
+        <input data-field="qty" type="number" min="0" step="1" class="mt-1 block w-full rounded border border-gray-400" required />
+      </label>
+      <p class="text-sm text-gray-700">A count records the moment you save it.</p>
+      <button type="submit" class="rounded bg-gray-700 px-3 py-1 text-white">Save count</button>
       <p data-status role="status" aria-live="polite" class="min-h-6 text-sm"></p>
     </fieldset>
   </form>
