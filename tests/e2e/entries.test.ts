@@ -35,6 +35,14 @@ async function saveSale(page: Page, name: string, amount: string): Promise<void>
   await expect(page.locator('#sale-form [data-status]')).toHaveText('Saved.')
 }
 
+async function saveExpense(page: Page, description: string, amount: string): Promise<void> {
+  await page.getByRole('button', { name: 'Add' }).click()
+  await page.locator('#expense-form [data-field="description"]').fill(description)
+  await page.locator('#expense-form [data-field="amount"]').fill(amount)
+  await page.getByRole('button', { name: 'Save expense' }).click()
+  await expect(page.locator('#expense-form [data-status]')).toHaveText('Saved.')
+}
+
 async function saveReturnOfFirstSale(page: Page, refund: string): Promise<void> {
   await page.getByRole('button', { name: 'Transactions' }).click()
   await page.locator('#transaction-rows [data-action="return"]').first().click()
@@ -106,6 +114,43 @@ test('cancelling a purchase strikes it through and reports who', async ({ page }
   await expect(page.locator('#transactions-status')).toHaveText('Cancelled.')
   await expect(page.locator('#transaction-rows li').first()).toHaveClass(/line-through/)
   await expect(page.locator('#transaction-rows li').first()).toContainText('cancelled by E2E User')
+})
+
+test('an expense entered in the Add view appears in the transactions list and the overview', async ({ page }) => {
+  await saveExpense(page, 'Transport', '350')
+
+  await page.getByRole('button', { name: 'Transactions' }).click()
+  const row = page.locator('#transaction-rows li')
+  await expect(row).toHaveCount(1)
+  await expect(row.first()).toContainText('Expense')
+  await expect(row.first()).toContainText('Transport')
+  await expect(row.first()).toContainText('-₱350.00')
+
+  await page.getByRole('button', { name: 'AI overview' }).click()
+  await expect(page.locator('#overview-content')).toContainText('expenses ₱350.00')
+  await expect(page.locator('#overview-content')).toContainText('net -₱350.00')
+})
+
+test('correcting an expense cancels the original and records the replacement', async ({ page }) => {
+  await saveExpense(page, 'Transport', '350')
+  await page.getByRole('button', { name: 'Transactions' }).click()
+  await page.locator('#transaction-rows [data-action="correct"]').first().click()
+
+  await expect(page.locator('#view-add')).toBeVisible()
+  await expect(page.locator('#expense-form [data-correction-note]')).toBeVisible()
+  await expect(page.locator('#expense-form [data-field="description"]')).toHaveValue('Transport')
+  await expect(page.locator('#expense-form [data-field="amount"]')).toHaveValue('350.00')
+  await page.locator('#expense-form [data-field="amount"]').fill('400')
+  await page.getByRole('button', { name: 'Save expense' }).click()
+  await expect(page.locator('#expense-form [data-status]')).toHaveText('Saved.')
+
+  await page.getByRole('button', { name: 'Transactions' }).click()
+  const rows = page.locator('#transaction-rows li')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toContainText('₱400.00')
+  await expect(rows.first()).not.toHaveClass(/line-through/)
+  await expect(rows.last()).toHaveClass(/line-through/)
+  await expect(rows.last()).toContainText('cancelled by E2E User')
 })
 
 test('imported entries are labelled and read-only', async ({ page }) => {

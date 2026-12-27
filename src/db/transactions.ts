@@ -137,7 +137,7 @@ export interface EntryDetailLine {
   remainingAmountC: number | null
 }
 
-export interface EntryDetail {
+export interface EntryLinesDetail {
   id: string
   type: 'sale' | 'restock'
   day: string
@@ -146,6 +146,18 @@ export interface EntryDetail {
   supplier: string | null
   lines: EntryDetailLine[]
 }
+
+export interface ExpenseDetail {
+  id: string
+  type: 'expense'
+  day: string
+  source: 'app' | 'import'
+  voided: boolean
+  description: string
+  amountC: number
+}
+
+export type EntryDetail = EntryLinesDetail | ExpenseDetail
 
 interface DetailSaleRow {
   id: string
@@ -177,6 +189,15 @@ interface DetailRestockLineRow {
   description: string
   qty: number
   cost_c: number | null
+}
+
+interface DetailExpenseRow {
+  id: string
+  day: string
+  source: 'app' | 'import'
+  description: string
+  amount_c: number
+  voided: number
 }
 
 /**
@@ -225,27 +246,42 @@ export async function getEntryDetail(db: Db, id: string): Promise<EntryDetail | 
   const restock = (await db.all<DetailRestockRow>(sql`
     SELECT id, day, supplier, (voided_at IS NOT NULL) AS voided FROM restocks WHERE id = ${id}
   `))[0]
-  if (!restock) return null
-  const lines = await db.all<DetailRestockLineRow>(sql`
-    SELECT l.line_no, i.name AS description, l.qty, l.cost_c
-    FROM restock_lines l JOIN items i ON i.id = l.item_id
-    WHERE l.restock_id = ${id} ORDER BY l.line_no
-  `)
+  if (restock) {
+    const lines = await db.all<DetailRestockLineRow>(sql`
+      SELECT l.line_no, i.name AS description, l.qty, l.cost_c
+      FROM restock_lines l JOIN items i ON i.id = l.item_id
+      WHERE l.restock_id = ${id} ORDER BY l.line_no
+    `)
+    return {
+      id: restock.id,
+      type: 'restock',
+      day: restock.day,
+      source: 'app',
+      voided: restock.voided === 1,
+      supplier: restock.supplier,
+      lines: lines.map((line) => ({
+        saleLineId: null,
+        name: line.description,
+        qty: line.qty,
+        amountC: line.cost_c ?? 0,
+        costC: line.cost_c,
+        remainingQty: null,
+        remainingAmountC: null,
+      })),
+    }
+  }
+
+  const expense = (await db.all<DetailExpenseRow>(sql`
+    SELECT id, day, source, description, amount_c, (voided_at IS NOT NULL) AS voided FROM expenses WHERE id = ${id}
+  `))[0]
+  if (!expense) return null
   return {
-    id: restock.id,
-    type: 'restock',
-    day: restock.day,
-    source: 'app',
-    voided: restock.voided === 1,
-    supplier: restock.supplier,
-    lines: lines.map((line) => ({
-      saleLineId: null,
-      name: line.description,
-      qty: line.qty,
-      amountC: line.cost_c ?? 0,
-      costC: line.cost_c,
-      remainingQty: null,
-      remainingAmountC: null,
-    })),
+    id: expense.id,
+    type: 'expense',
+    day: expense.day,
+    source: expense.source,
+    voided: expense.voided === 1,
+    description: expense.description,
+    amountC: expense.amount_c,
   }
 }

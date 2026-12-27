@@ -41,6 +41,7 @@ test('switching views shows the add forms and the overview figures', async ({ pa
   await expect(page.getByRole('heading', { name: 'Add', level: 2 })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Save sale' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Save purchase' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save expense' })).toBeVisible()
 
   await page.getByRole('button', { name: 'AI overview' }).click()
   await expect(page.getByRole('heading', { name: 'AI overview', level: 2 })).toBeVisible()

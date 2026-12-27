@@ -1,4 +1,5 @@
 import { requireElement } from './spa/dom'
+import { setupExpenseForm } from './spa/expense-form'
 import { setupEntryForm, restockSubmits, saleSubmits } from './spa/forms'
 import { setupOverview } from './spa/overview'
 import { setupTransactions } from './spa/transactions'
@@ -46,4 +47,5 @@ export function initSpa(): void {
   setupItemOptions()
   setupEntryForm('sale', requireElement<HTMLFormElement>('#sale-form'), saleSubmits())
   setupEntryForm('restock', requireElement<HTMLFormElement>('#restock-form'), restockSubmits())
+  setupExpenseForm(requireElement<HTMLFormElement>('#expense-form'))
 }

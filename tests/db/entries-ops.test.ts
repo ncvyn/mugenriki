@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { getDb } from '@/db/client'
+import { saveExpense } from '@/db/expenses'
 import { ensureItem } from '@/db/items'
 import { saveSale } from '@/db/sales'
 import { saveRestock } from '@/db/restocks'
@@ -498,6 +499,79 @@ describe('replaceSale and replaceRestock', () => {
   })
 })
 
+describe('saveExpense', () => {
+  test('saves an expense row with app source, author and request hash', async () => {
+    const db = getDb(env.DB)
+    const result = await saveExpense(
+      db,
+      { id: 'expense-1', day: today, description: 'Transport', amountC: 35000 },
+      user,
+      now,
+    )
+    expect(result).toEqual({ status: 'saved' })
+
+    const row = await env.DB.prepare(
+      'SELECT request_hash, created_by, created_at, voided_at, source, day, description, amount_c FROM expenses WHERE id = ?1',
+    )
+      .bind('expense-1')
+      .first<{ request_hash: string; created_by: string; created_at: number; voided_at: number | null; source: string; day: string; description: string; amount_c: number }>()
+    expect(row).toMatchObject({
+      created_by: user,
+      created_at: now,
+      voided_at: null,
+      source: 'app',
+      day: today,
+      description: 'Transport',
+      amount_c: 35000,
+    })
+    expect(row?.request_hash.length).toBeGreaterThan(0)
+
+    const page = await listTransactions(db, { limit: 10 })
+    expect(page.rows.find((candidate) => candidate.id === 'expense-1')).toMatchObject({
+      type: 'expense',
+      summary: 'Transport',
+      amountC: 35000,
+      source: 'app',
+    })
+  })
+
+  test('retrying the same draft is already-saved and writes exactly one row', async () => {
+    const db = getDb(env.DB)
+    const input = { id: 'expense-1', day: today, description: 'Transport', amountC: 35000 }
+    expect(await saveExpense(db, input, user, now)).toEqual({ status: 'saved' })
+    expect(await saveExpense(db, input, user, now + 1000)).toEqual({ status: 'already-saved' })
+    const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM expenses').first<{ n: number }>()
+    expect(count?.n).toBe(1)
+  })
+
+  test('the same id with different content is a conflict', async () => {
+    const db = getDb(env.DB)
+    await saveExpense(db, { id: 'expense-1', day: today, description: 'Transport', amountC: 35000 }, user, now)
+    const result = await saveExpense(
+      db,
+      { id: 'expense-1', day: today, description: 'Fuel', amountC: 40000 },
+      user,
+      now + 1000,
+    )
+    expect(result).toMatchObject({ status: 'conflict' })
+    const row = await env.DB.prepare('SELECT description FROM expenses WHERE id = ?1').bind('expense-1').first<{ description: string }>()
+    expect(row?.description).toBe('Transport')
+  })
+
+  test('a zero amount is rejected by the database and writes nothing', async () => {
+    const db = getDb(env.DB)
+    const result = await saveExpense(
+      db,
+      { id: 'expense-1', day: today, description: 'Transport', amountC: 0 },
+      user,
+      now,
+    )
+    expect(result).toMatchObject({ status: 'rejected' })
+    const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM expenses').first<{ n: number }>()
+    expect(count?.n).toBe(0)
+  })
+})
+
 describe('replaceExpense', () => {
   test('a corrected expense voids the original; an import is read-only', async () => {
     const db = getDb(env.DB)
@@ -542,8 +616,13 @@ describe('getEntryDetail and listTransactions flags', () => {
       user,
       now,
     )
+    const saleDetail = async () => {
+      const detail = await getEntryDetail(db, 'sale-1')
+      if (detail?.type !== 'sale') throw new Error('expected a sale detail')
+      return detail
+    }
     const [lineId] = await saleLineIds('sale-1')
-    expect((await getEntryDetail(db, 'sale-1'))?.lines[0]).toMatchObject({
+    expect((await saleDetail()).lines[0]).toMatchObject({
       remainingQty: 4,
       remainingAmountC: 6400,
     })
@@ -560,16 +639,36 @@ describe('getEntryDetail and listTransactions flags', () => {
       user,
       now + 1000,
     )
-    expect((await getEntryDetail(db, 'sale-1'))?.lines[0]).toMatchObject({
+    expect((await saleDetail()).lines[0]).toMatchObject({
       remainingQty: 3,
       remainingAmountC: 4800,
     })
 
     await voidEntry(db, 'sale', 'return-1', user, now + 2000)
-    expect((await getEntryDetail(db, 'sale-1'))?.lines[0]).toMatchObject({
+    expect((await saleDetail()).lines[0]).toMatchObject({
       remainingQty: 4,
       remainingAmountC: 6400,
     })
+  })
+
+  test('an expense detail carries its description and amount for correction', async () => {
+    const db = getDb(env.DB)
+    await saveExpense(
+      db,
+      { id: 'expense-1', day: today, description: 'Transport', amountC: 35000 },
+      user,
+      now,
+    )
+    expect(await getEntryDetail(db, 'expense-1')).toEqual({
+      id: 'expense-1',
+      type: 'expense',
+      day: today,
+      source: 'app',
+      voided: false,
+      description: 'Transport',
+      amountC: 35000,
+    })
+    expect(await getEntryDetail(db, 'missing')).toBeNull()
   })
 
   test('list rows carry source and the name of who cancelled', async () => {

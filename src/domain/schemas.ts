@@ -109,15 +109,20 @@ export const voidInputSchema = z
 
 export type VoidInput = z.infer<typeof voidInputSchema>
 
-export const replaceExpenseInputSchema = z
+export const expenseInputSchema = z
   .object({
     id: z.string().min(1),
     day: daySchema,
     description: z.string().trim().min(1).max(200),
     amountC: safeInt.positive(),
-    replacesId: z.string().min(1),
   })
   .strict()
+
+export type ExpenseInput = z.infer<typeof expenseInputSchema>
+
+export const replaceExpenseInputSchema = expenseInputSchema.extend({
+  replacesId: z.string().min(1),
+})
 
 export type ReplaceExpenseInput = z.infer<typeof replaceExpenseInputSchema>
 

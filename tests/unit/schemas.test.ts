@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { restockInputSchema, saleInputSchema } from '@/domain/schemas'
+import { expenseInputSchema, restockInputSchema, saleInputSchema } from '@/domain/schemas'
 
 const saleLine = { name: 'Bracelet', qty: 1, amountC: 100 }
 const restockLine = { name: 'Bracelet', qty: 5, costC: null }
@@ -82,6 +82,29 @@ describe('sale input schema', () => {
     expect(
       saleInputSchema.safeParse({ id: 's', day: '2026-13-01', lines: [saleLine] }).success,
     ).toBe(false)
+  })
+})
+
+describe('expense input schema', () => {
+  test('accepts a day, trimmed description and a positive amount', () => {
+    expect(
+      expenseInputSchema.parse({
+        id: 'expense-1',
+        day: '2026-08-12',
+        description: '  Transport  ',
+        amountC: 35000,
+      }),
+    ).toMatchObject({ description: 'Transport', amountC: 35000 })
+  })
+
+  test('rejects zero amounts, empty descriptions, invalid days and unknown fields', () => {
+    const base = { id: 'expense-1', day: '2026-08-12', description: 'Transport', amountC: 35000 }
+    expect(expenseInputSchema.safeParse({ ...base, amountC: 0 }).success).toBe(false)
+    expect(expenseInputSchema.safeParse({ ...base, amountC: -1 }).success).toBe(false)
+    expect(expenseInputSchema.safeParse({ ...base, amountC: 1.5 }).success).toBe(false)
+    expect(expenseInputSchema.safeParse({ ...base, description: '   ' }).success).toBe(false)
+    expect(expenseInputSchema.safeParse({ ...base, day: '2026-13-01' }).success).toBe(false)
+    expect(expenseInputSchema.safeParse({ ...base, createdBy: 'someone' }).success).toBe(false)
   })
 })
 

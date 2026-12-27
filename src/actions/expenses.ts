@@ -1,9 +1,18 @@
 import { defineAction } from 'astro:actions'
 import { env } from 'cloudflare:workers'
 import { getDb } from '@/db/client'
-import { replaceExpenseInputSchema, voidInputSchema } from '@/domain/schemas'
+import { expenseInputSchema, replaceExpenseInputSchema, voidInputSchema } from '@/domain/schemas'
+import { saveExpense } from '@/db/expenses'
 import { replaceExpense, voidEntry } from '@/db/entry-ops'
 import { mapResult, requireUser } from './sales'
+
+export const saveExpenseAction = defineAction({
+  input: expenseInputSchema,
+  handler: async (input, context) => {
+    const user = requireUser(context)
+    return mapResult(await saveExpense(getDb(env.DB), input, user.id))
+  },
+})
 
 export const replaceExpenseAction = defineAction({
   input: replaceExpenseInputSchema,

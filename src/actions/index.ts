@@ -1,5 +1,6 @@
 import {
   replaceExpenseAction,
+  saveExpenseAction,
   voidExpenseAction,
 } from './expenses'
 import {
@@ -22,6 +23,7 @@ export const server = {
   saveRestock: saveRestockAction,
   replaceRestock: replaceRestockAction,
   voidRestock: voidRestockAction,
+  saveExpense: saveExpenseAction,
   replaceExpense: replaceExpenseAction,
   voidExpense: voidExpenseAction,
 }

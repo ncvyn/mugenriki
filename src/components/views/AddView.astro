@@ -36,7 +36,7 @@
     </template>
   </form>
 
-  <form id="restock-form" class="max-w-xl space-y-3" novalidate>
+  <form id="restock-form" class="mb-8 max-w-xl space-y-3" novalidate>
     <fieldset class="space-y-3">
       <legend class="font-semibold">Buy (restock)</legend>
       <p data-correction-note class="text-sm text-gray-700"></p>
@@ -72,5 +72,27 @@
         <button data-remove-line type="button" class="rounded border border-gray-400 px-2 py-1" aria-label="Remove line">×</button>
       </div>
     </template>
+  </form>
+
+  <form id="expense-form" class="max-w-xl space-y-3" novalidate>
+    <fieldset class="space-y-3">
+      <legend class="font-semibold">Expense</legend>
+      <p data-correction-note class="text-sm text-gray-700"></p>
+      <button data-discard-correction type="button" class="rounded border border-gray-400 px-2 py-1 text-sm">Stop correcting</button>
+      <label class="block">
+        Date
+        <input data-field="day" type="date" class="mt-1 block rounded border border-gray-400" required />
+      </label>
+      <label class="block">
+        Description
+        <input data-field="description" class="mt-1 block w-full rounded border border-gray-400" required />
+      </label>
+      <label class="block">
+        Amount
+        <input data-field="amount" inputmode="decimal" class="mt-1 block w-full rounded border border-gray-400" required />
+      </label>
+      <button type="submit" class="rounded bg-gray-700 px-3 py-1 text-white">Save expense</button>
+      <p data-status role="status" aria-live="polite" class="min-h-6 text-sm"></p>
+    </fieldset>
   </form>
 </section>

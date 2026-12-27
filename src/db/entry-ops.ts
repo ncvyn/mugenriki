@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm'
 import { canonicalJson, sha256Hex } from '@/domain/hash'
 import { scaleLineCost } from '@/domain/profit'
 import type { ReplaceExpenseInput, ReplaceRestockInput, ReplaceSaleInput } from '@/domain/schemas'
+import { classifyExpenseError } from './expenses'
 import { ensureItem } from './items'
 import { expenses, restockLines, restocks, saleLines, sales } from './schema'
 import { classifyInsertError, latestKnownCosts, stockTimeFor } from './sales'
@@ -260,15 +261,6 @@ export async function replaceExpense(
     ])
     return { status: 'saved' }
   } catch (error) {
-    const existing = await db
-      .select({ requestHash: expenses.requestHash, createdBy: expenses.createdBy })
-      .from(expenses)
-      .where(sql`${expenses.id} = ${input.id}`)
-    const row = existing[0]
-    if (row && row.requestHash === requestHash && row.createdBy === authorId) {
-      return { status: 'already-saved' }
-    }
-    if (row) return { status: 'conflict', reason: 'This entry id already exists with different content' }
-    return { status: 'rejected', reason: error instanceof Error ? error.message : String(error) }
+    return await classifyExpenseError(db, input.id, requestHash, authorId, error)
   }
 }

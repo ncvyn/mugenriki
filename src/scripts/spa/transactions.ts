@@ -2,6 +2,7 @@ import { actions } from 'astro:actions'
 import { manilaDayOf } from '@/domain/day'
 import { formatPeso, parsePeso } from '@/domain/money'
 import { appendChildren, clearChildren, requireElement } from './dom'
+import { startExpenseCorrection } from './expense-form'
 import { startCorrection, type CorrectionDetail } from './forms'
 
 interface TransactionRowJson {
@@ -22,7 +23,7 @@ interface TransactionsPageJson {
   nextCursor: { day: string; createdAt: number; id: string } | null
 }
 
-interface EntryDetailJson extends CorrectionDetail {
+interface LinesDetailJson extends CorrectionDetail {
   type: 'sale' | 'restock'
   voided: boolean
   lines: {
@@ -35,6 +36,17 @@ interface EntryDetailJson extends CorrectionDetail {
     remainingAmountC: number | null
   }[]
 }
+
+interface ExpenseDetailJson {
+  id: string
+  type: 'expense'
+  day: string
+  voided: boolean
+  description: string
+  amountC: number
+}
+
+type EntryDetailJson = LinesDetailJson | ExpenseDetailJson
 
 const TYPE_LABELS: Record<TransactionRowJson['type'], string> = {
   sale: 'Sale',
@@ -127,7 +139,7 @@ export function setupTransactions(): void {
     if (!row.voided && row.source === 'app') {
       const controls = document.createElement('span')
       controls.className = 'flex gap-2'
-      if (row.type === 'sale' || row.type === 'restock') {
+      if (row.type !== 'return') {
         controls.appendChild(actionButton('Correct', 'correct'))
       }
       if (row.type === 'sale') {
@@ -172,8 +184,17 @@ export function setupTransactions(): void {
   const correct = async (id: string) => {
     try {
       const detail = await entryDetail(id)
-      const form = requireElement<HTMLFormElement>(detail.type === 'sale' ? '#sale-form' : '#restock-form')
       showView('add')
+      if (detail.type === 'expense') {
+        startExpenseCorrection(requireElement<HTMLFormElement>('#expense-form'), {
+          id: detail.id,
+          day: detail.day,
+          description: detail.description,
+          amountC: detail.amountC,
+        })
+        return
+      }
+      const form = requireElement<HTMLFormElement>(detail.type === 'sale' ? '#sale-form' : '#restock-form')
       startCorrection(form, detail)
     } catch (error) {
       setStatus(error instanceof Error ? error.message : String(error), true)
@@ -201,7 +222,7 @@ export function setupTransactions(): void {
     return dialog
   }
 
-  const buildReturnForm = (detail: EntryDetailJson): HTMLFormElement => {
+  const buildReturnForm = (detail: LinesDetailJson): HTMLFormElement => {
     const form = document.createElement('form')
     form.id = 'return-form'
     form.noValidate = true
@@ -300,6 +321,7 @@ export function setupTransactions(): void {
   const openReturn = async (id: string) => {
     try {
       const detail = await entryDetail(id)
+      if (detail.type !== 'sale') throw new Error('Only sales can be returned')
       const dialog = returnDialog()
       clearChildren(dialog)
       const form = buildReturnForm(detail)
