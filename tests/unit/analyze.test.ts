@@ -10,7 +10,22 @@ import {
 } from '@/reports/analyze'
 
 function dayFigures(day: string, salesC = 0, returnsC = 0, expensesC = 0): MonthDayFigures {
-  return { day, salesC, returnsC, expensesC, netC: salesC - returnsC - expensesC }
+  // Profit fields are filled as a complete zero day: buildFacts reads only
+  // the net-sales fields, so their values never reach the AI facts.
+  return {
+    day,
+    salesC,
+    returnsC,
+    expensesC,
+    netC: salesC - returnsC - expensesC,
+    netSalesC: salesC - returnsC - expensesC,
+    knownMarginC: 0,
+    profitC: 0,
+    lacksCost: false,
+    unknownCostSalesC: 0,
+    unknownCostAmountC: 0,
+    unknownCostLines: 0,
+  }
 }
 
 const augustDays: MonthDayFigures[] = [

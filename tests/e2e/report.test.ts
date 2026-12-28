@@ -41,7 +41,10 @@ test('Generate surfaces the model outcome and never blocks selling', async ({ pa
   // The outcome depends on live Workers AI credentials and the model's
   // output: a success must save and list the report, anything else must
   // surface a visible failure message. Never a silent or hung click.
-  await expect(status).toHaveText(/\S/)
+  // Live llama-3.3 responses have repeatedly exceeded the default 5s
+  // expect timeout (flake recorded 2026-12-28), so this one assertion
+  // waits longer; the deadline still bounds a hung click at 30s.
+  await expect(status).toHaveText(/\S/, { timeout: 30_000 })
   const shown = (await status.textContent())?.trim() ?? ''
   if (shown === 'Saved.') {
     await expect(page.locator('#reports-content')).not.toContainText('No reports yet.')

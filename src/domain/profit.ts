@@ -16,6 +16,8 @@ export interface ProfitSummary {
   lacksCost: boolean
   unknownCostSalesC: number
   unknownCostAmountC: number
+  /** How many lines (sales and returns) have unknown cost. */
+  unknownCostLines: number
 }
 
 export interface DayInput {
@@ -60,6 +62,7 @@ export function calculateProfit(
   let knownLineMarginC = 0
   let unknownCostSalesC = 0
   let unknownCostAmountC = 0
+  let unknownCostLines = 0
   let lacksCost = false
 
   for (const line of lines) {
@@ -69,6 +72,7 @@ export function calculateProfit(
     if (line.costC === null) {
       lacksCost = true
       unknownCostAmountC += line.amountC
+      unknownCostLines += 1
       if (line.kind === 'sale') unknownCostSalesC += line.amountC
     } else {
       const margin = line.amountC - line.costC
@@ -88,6 +92,7 @@ export function calculateProfit(
     lacksCost,
     unknownCostSalesC,
     unknownCostAmountC,
+    unknownCostLines,
   }
 }
 
@@ -106,6 +111,7 @@ export function monthFigures(days: readonly DayFigures[]): MonthFigures {
   let knownMarginC = 0
   let unknownCostSalesC = 0
   let unknownCostAmountC = 0
+  let unknownCostLines = 0
   let lacksCost = false
   let hasUnknownProfit = false
 
@@ -117,6 +123,7 @@ export function monthFigures(days: readonly DayFigures[]): MonthFigures {
     knownMarginC += day.knownMarginC
     unknownCostSalesC += day.unknownCostSalesC
     unknownCostAmountC += day.unknownCostAmountC
+    unknownCostLines += day.unknownCostLines
     if (day.lacksCost) lacksCost = true
     if (day.profitC === null) hasUnknownProfit = true
   }
@@ -132,5 +139,6 @@ export function monthFigures(days: readonly DayFigures[]): MonthFigures {
     lacksCost,
     unknownCostSalesC,
     unknownCostAmountC,
+    unknownCostLines,
   }
 }

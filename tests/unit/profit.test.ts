@@ -88,6 +88,31 @@ describe('profit and figures', () => {
     expect(result.lacksCost).toBe(false)
   })
 
+  test('counts every unknown-cost line, sale or return, and keeps profit null', () => {
+    const result = calculateProfit(
+      [
+        { kind: 'sale', amountC: 10000, costC: 6000 },
+        { kind: 'sale', amountC: 5000, costC: null },
+        { kind: 'return', amountC: 4000, costC: null },
+      ],
+      1000,
+    )
+    expect(result.unknownCostLines).toBe(2)
+    expect(result.unknownCostAmountC).toBe(9000)
+    expect(result.unknownCostSalesC).toBe(5000)
+    expect(result.lacksCost).toBe(true)
+    expect(result.profitC).toBeNull()
+    expect(result.knownMarginC).toBe(3000)
+  })
+
+  test('a day without lines has zero profit and no unknown lines', () => {
+    const day = dayFigures({ day: '2026-08-05', lines: [], expensesC: 0 })
+    expect(day.unknownCostLines).toBe(0)
+    expect(day.unknownCostAmountC).toBe(0)
+    expect(day.profitC).toBe(0)
+    expect(day.lacksCost).toBe(false)
+  })
+
   test('month totals aggregate days and stay incomplete if any day lacks cost', () => {
     const complete = monthFigures([
       dayFigures({
@@ -118,5 +143,27 @@ describe('profit and figures', () => {
     expect(incomplete.profitC).toBeNull()
     expect(incomplete.lacksCost).toBe(true)
     expect(incomplete.unknownCostSalesC).toBe(2000)
+  })
+
+  test('month figures sum unknown-cost lines across days', () => {
+    const month = monthFigures([
+      dayFigures({
+        day: '2026-08-01',
+        expensesC: 0,
+        lines: [{ kind: 'sale', amountC: 5000, costC: null }],
+      }),
+      dayFigures({
+        day: '2026-08-02',
+        expensesC: 0,
+        lines: [
+          { kind: 'sale', amountC: 2000, costC: 1000 },
+          { kind: 'return', amountC: 500, costC: null },
+        ],
+      }),
+    ])
+    expect(month.unknownCostLines).toBe(2)
+    expect(month.unknownCostAmountC).toBe(5500)
+    expect(month.lacksCost).toBe(true)
+    expect(month.profitC).toBeNull()
   })
 })

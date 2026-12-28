@@ -122,6 +122,43 @@ test('the overview lists the month’s best sellers with units where known', asy
   await page.screenshot({ path: `test-results/best-sellers-${testInfo.project.name}.png` })
 })
 
+test('the overview shows profit where cost is known and marks unknown cost', async ({ page }, testInfo) => {
+  resetEntries()
+  const today = manilaDayOf(Date.now())
+  // A different day in the same month, so the unknown-cost imported line
+  // lands on its own row: the 1st, or the 2nd when today is the 1st.
+  const otherDay = today.endsWith('-01') ? `${today.slice(0, 8)}02` : `${today.slice(0, 8)}01`
+  seedImportedSale('Imported thing', otherDay)
+  await page.reload()
+
+  // A purchase first, so the sale line copies a known cost from it.
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await page.locator('#restock-form [data-field="supplier"]').fill('Supplier Co')
+  await page.locator('#restock-form [data-field="name"]').fill('Brake lever')
+  await page.locator('#restock-form [data-field="qty"]').fill('5')
+  await page.locator('#restock-form [data-field="cost"]').fill('120')
+  await page.getByRole('button', { name: 'Save purchase' }).click()
+  await expect(page.locator('#restock-form [data-status]')).toHaveText('Saved.')
+
+  await page.locator('#sale-form [data-field="name"]').fill('Brake lever')
+  await page.locator('#sale-form [data-field="qty"]').fill('2')
+  await page.locator('#sale-form [data-field="amount"]').fill('64')
+  await page.getByRole('button', { name: 'Save sale' }).click()
+  await expect(page.locator('#sale-form [data-status]')).toHaveText('Saved.')
+
+  await page.getByRole('button', { name: 'AI overview' }).click()
+  const totals = page.locator('#overview-content p').first()
+  // 2 of 5 at ₱120 cost ₱48.00, sold for ₱64.00: the day's profit is ₱16.00.
+  await expect(totals).toContainText('profit incomplete — unknown cost on 1 lines')
+  const rows = page.locator('#overview-content table').first().locator('tbody tr')
+  const todayRow = rows.filter({ hasText: today })
+  await expect(todayRow.locator('td').last()).toHaveText('₱16.00')
+  const otherRow = rows.filter({ hasText: otherDay })
+  await expect(otherRow.locator('td').last()).toHaveText('incomplete — unknown cost on 1 lines')
+
+  await page.screenshot({ path: `test-results/profit-${testInfo.project.name}.png` })
+})
+
 test('a tampered session cookie sends the browser to /login', async ({ page }) => {
   await page.context().clearCookies()
   await page.context().addCookies([

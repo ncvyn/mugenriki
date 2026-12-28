@@ -63,11 +63,11 @@ async function seedSaleLine(
   saleId: string,
   amountC: number,
   lineNo = 1,
-  opts: { itemId?: string | null; description?: string; qty?: number | null; stockAt?: number | null } = {},
+  opts: { itemId?: string | null; description?: string; qty?: number | null; stockAt?: number | null; costC?: number } = {},
 ) {
   await env.DB.prepare(
-    `INSERT INTO sale_lines (sale_id, line_no, item_id, description, qty, amount_c, stock_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
+    `INSERT INTO sale_lines (sale_id, line_no, item_id, description, qty, amount_c, cost_c, stock_at)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
   )
     .bind(
       saleId,
@@ -76,6 +76,7 @@ async function seedSaleLine(
       opts.description ?? 'Test Item',
       opts.qty === undefined ? 1 : opts.qty,
       amountC,
+      opts.costC ?? null,
       opts.stockAt === undefined ? now : opts.stockAt,
     )
     .run()
@@ -147,6 +148,13 @@ describe('getMonthDays', () => {
       returnsC: 0,
       expensesC: 0,
       netC: 0,
+      netSalesC: 0,
+      knownMarginC: 0,
+      profitC: 0,
+      lacksCost: false,
+      unknownCostSalesC: 0,
+      unknownCostAmountC: 0,
+      unknownCostLines: 0,
     })
     expect(day('2026-08-02').netC).toBe(0)
     expect(days.reduce((sum, d) => sum + d.netC, 0)).toBe(10300)
@@ -162,6 +170,95 @@ describe('getMonthDays', () => {
     const midMonth = days.find((d) => d.day === '2026-09-15')
     expect(midMonth).toMatchObject({ expensesC: 3500, netC: -3500 })
     expect(days.filter((d) => d.netC !== 0)).toHaveLength(1)
+  })
+})
+
+describe('getMonthDays profit figures', () => {
+  test('a known-cost day computes profit from line margins and expenses', async () => {
+    await seedUser()
+    await seedItem()
+    await seedSale('sale-1', { day: '2026-08-12' })
+    await seedSaleLine('sale-1', 10000, 1, { costC: 6000 })
+    await seedSale('return-1', { kind: 'return', day: '2026-08-12' })
+    await seedSaleLine('return-1', 4000, 1, { costC: 2400 })
+    await seedExpense('expense-1', '2026-08-12', 1000)
+
+    const day = (await getMonthDays(getDb(env.DB), '2026-08')).find((d) => d.day === '2026-08-12')
+
+    expect(day).toMatchObject({
+      salesC: 10000,
+      returnsC: 4000,
+      expensesC: 1000,
+      netC: 5000,
+      knownMarginC: 1400,
+      profitC: 1400,
+      lacksCost: false,
+      unknownCostSalesC: 0,
+      unknownCostAmountC: 0,
+      unknownCostLines: 0,
+    })
+  })
+
+  test('unknown-cost lines keep the day incomplete with amounts and counts', async () => {
+    await seedUser()
+    await seedItem()
+    await seedSale('sale-1', { day: '2026-08-01' })
+    await seedSaleLine('sale-1', 2000, 1)
+    await seedSaleLine('sale-1', 5000, 2, { costC: 3000 })
+    await seedSale('sale-2', { day: '2026-08-02' })
+    await seedSaleLine('sale-2', 1000, 1, { costC: 500 })
+    await seedSale('return-1', { kind: 'return', day: '2026-08-02' })
+    await seedSaleLine('return-1', 300, 1)
+
+    const days = await getMonthDays(getDb(env.DB), '2026-08')
+    const day = (target: string) => {
+      const found = days.find((d) => d.day === target)
+      if (!found) throw new Error(`missing day ${target}`)
+      return found
+    }
+
+    expect(day('2026-08-01')).toMatchObject({
+      salesC: 7000,
+      netC: 7000,
+      knownMarginC: 2000,
+      profitC: null,
+      lacksCost: true,
+      unknownCostAmountC: 2000,
+      unknownCostLines: 1,
+    })
+    expect(day('2026-08-02')).toMatchObject({
+      salesC: 1000,
+      returnsC: 300,
+      netC: 700,
+      knownMarginC: 500,
+      profitC: null,
+      lacksCost: true,
+      unknownCostAmountC: 300,
+      unknownCostLines: 1,
+    })
+    // A day with no lines at all is complete with zero profit, not incomplete.
+    expect(day('2026-08-03')).toMatchObject({ profitC: 0, lacksCost: false, unknownCostLines: 0 })
+  })
+
+  test('voided rows and other months never affect profit figures', async () => {
+    await seedUser()
+    await seedItem()
+    await seedSale('sale-voided', { day: '2026-08-05', voided: true })
+    await seedSaleLine('sale-voided', 99900, 1, { costC: 0 })
+    await seedExpense('expense-voided', '2026-08-05', 1000, true)
+    await seedSale('sale-july', { day: '2026-07-31' })
+    await seedSaleLine('sale-july', 50000, 1, { costC: 0 })
+
+    const days = await getMonthDays(getDb(env.DB), '2026-08')
+
+    expect(days.find((d) => d.day === '2026-08-05')).toMatchObject({
+      salesC: 0,
+      netC: 0,
+      profitC: 0,
+      lacksCost: false,
+      unknownCostLines: 0,
+    })
+    expect(days.every((d) => d.salesC === 0)).toBe(true)
   })
 })
 

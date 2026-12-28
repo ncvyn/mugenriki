@@ -5,8 +5,25 @@ import { appendChildren, clearChildren, requireElement } from './dom'
 
 interface OverviewJson {
   ym: string
-  days: { day: string; salesC: number; returnsC: number; expensesC: number; netC: number }[]
-  totals: { salesC: number; returnsC: number; expensesC: number; netC: number }
+  days: {
+    day: string
+    salesC: number
+    returnsC: number
+    expensesC: number
+    netC: number
+    profitC: number | null
+    lacksCost: boolean
+    unknownCostLines: number
+  }[]
+  totals: {
+    salesC: number
+    returnsC: number
+    expensesC: number
+    netC: number
+    profitC: number | null
+    lacksCost: boolean
+    unknownCostLines: number
+  }
   best: { name: string; amountC: number; units: number | null }[]
 }
 
@@ -24,6 +41,11 @@ export function setupOverview(): void {
   reportStatus.classList.add('text-sm')
 
   const currentYm = () => monthInput.value || monthOfManilaDay(manilaDayOf(Date.now()))
+
+  // A peso figure when the profit is final, otherwise the plan's incomplete
+  // marker naming how many live lines have unknown cost.
+  const profitText = (profitC: number | null, unknownCostLines: number): string =>
+    profitC === null ? `incomplete — unknown cost on ${unknownCostLines} lines` : formatPeso(profitC)
 
   const setStatus = (message: string, isError: boolean) => {
     // The hidden attribute only carries the initial state from the markup;
@@ -65,13 +87,13 @@ export function setupOverview(): void {
 
     const totals = document.createElement('p')
     totals.className = 'mb-3 font-semibold'
-    totals.textContent = `${overview.ym}: sales ${formatPeso(overview.totals.salesC)}, returns ${formatPeso(overview.totals.returnsC)}, expenses ${formatPeso(overview.totals.expensesC)}, net ${formatPeso(overview.totals.netC)}`
+    totals.textContent = `${overview.ym}: sales ${formatPeso(overview.totals.salesC)}, returns ${formatPeso(overview.totals.returnsC)}, expenses ${formatPeso(overview.totals.expensesC)}, net ${formatPeso(overview.totals.netC)}, profit ${profitText(overview.totals.profitC, overview.totals.unknownCostLines)}`
     container.appendChild(totals)
 
     const table = document.createElement('table')
     table.className = 'w-full text-sm'
     const headerRow = document.createElement('tr')
-    for (const heading of ['Day', 'Sales', 'Returns', 'Expenses', 'Net']) {
+    for (const heading of ['Day', 'Sales', 'Returns', 'Expenses', 'Net', 'Profit']) {
       const th = document.createElement('th')
       th.scope = 'col'
       th.className = 'text-left'
@@ -89,6 +111,7 @@ export function setupOverview(): void {
         formatPeso(day.returnsC),
         formatPeso(day.expensesC),
         formatPeso(day.netC),
+        profitText(day.profitC, day.unknownCostLines),
       ]
       values.forEach((value, index) => {
         const cell = document.createElement(index === 0 ? 'th' : 'td')

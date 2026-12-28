@@ -89,8 +89,36 @@ function echoingAi(facts: MonthFacts): ReportDeps['ai'] {
 describe('saved reports in the real R2 bucket', () => {
   test('generateReport stores a record that listReports reads back, newest first', async () => {
     const facts = buildFacts('2026-08', [
-      { day: '2026-08-01', salesC: 6400, returnsC: 0, expensesC: 0, netC: 6400 },
-      { day: '2026-08-02', salesC: 10000, returnsC: 0, expensesC: 0, netC: 10000 },
+      // Profit fields are zero-filled: buildFacts reads only the net-sales
+      // fields, so their values never reach the AI facts.
+      {
+        day: '2026-08-01',
+        salesC: 6400,
+        returnsC: 0,
+        expensesC: 0,
+        netC: 6400,
+        netSalesC: 6400,
+        knownMarginC: 0,
+        profitC: 0,
+        lacksCost: false,
+        unknownCostSalesC: 0,
+        unknownCostAmountC: 0,
+        unknownCostLines: 0,
+      },
+      {
+        day: '2026-08-02',
+        salesC: 10000,
+        returnsC: 0,
+        expensesC: 0,
+        netC: 10000,
+        netSalesC: 10000,
+        knownMarginC: 0,
+        profitC: 0,
+        lacksCost: false,
+        unknownCostSalesC: 0,
+        unknownCostAmountC: 0,
+        unknownCostLines: 0,
+      },
     ])
 
     const first = await generateReport({ ai: echoingAi(facts), bucket: env.REPORTS }, facts, now)
