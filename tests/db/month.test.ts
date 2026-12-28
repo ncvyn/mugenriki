@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { getDb } from '@/db/client'
-import { getMonthDays } from '@/db/month'
+import { getBestSellers, getMonthDays } from '@/db/month'
 import { setupDatabase } from './setup-db'
 
 await setupDatabase()
@@ -28,39 +28,56 @@ async function seedUser() {
     .run()
 }
 
-async function seedItem() {
+async function seedItem(id = 'item-1', name = 'Test Item') {
   await env.DB.prepare(
-    `INSERT INTO items (id, name, name_key, active) VALUES ('item-1', 'Test Item', 'item-1', 1)`,
-  ).run()
+    `INSERT INTO items (id, name, name_key, active) VALUES (?1, ?2, ?3, 1)`,
+  )
+    .bind(id, name, id)
+    .run()
 }
 
 async function seedSale(
   id: string,
-  opts: { kind?: string; day?: string; voided?: boolean } = {},
+  opts: { kind?: string; day?: string; voided?: boolean; imported?: boolean } = {},
 ) {
+  const app = !opts.imported
   await env.DB.prepare(
     `INSERT INTO sales (id, request_hash, created_by, created_at, voided_at, voided_by, source, kind, day)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'app', ?7, ?8)`,
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
   )
     .bind(
       id,
-      `hash-${id}`,
-      user,
+      app ? `hash-${id}` : null,
+      app ? user : null,
       now,
       opts.voided ? now : null,
       opts.voided ? user : null,
+      app ? 'app' : 'import',
       opts.kind ?? 'sale',
       opts.day ?? '2026-08-12',
     )
     .run()
 }
 
-async function seedSaleLine(saleId: string, amountC: number, lineNo = 1) {
+async function seedSaleLine(
+  saleId: string,
+  amountC: number,
+  lineNo = 1,
+  opts: { itemId?: string | null; description?: string; qty?: number | null; stockAt?: number | null } = {},
+) {
   await env.DB.prepare(
     `INSERT INTO sale_lines (sale_id, line_no, item_id, description, qty, amount_c, stock_at)
-     VALUES (?1, ?2, 'item-1', 'Test Item', 1, ?3, ?4)`,
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
   )
-    .bind(saleId, lineNo, amountC, now)
+    .bind(
+      saleId,
+      lineNo,
+      opts.itemId === undefined ? 'item-1' : opts.itemId,
+      opts.description ?? 'Test Item',
+      opts.qty === undefined ? 1 : opts.qty,
+      amountC,
+      opts.stockAt === undefined ? now : opts.stockAt,
+    )
     .run()
 }
 
@@ -145,5 +162,81 @@ describe('getMonthDays', () => {
     const midMonth = days.find((d) => d.day === '2026-09-15')
     expect(midMonth).toMatchObject({ expensesC: 3500, netC: -3500 })
     expect(days.filter((d) => d.netC !== 0)).toHaveLength(1)
+  })
+})
+
+describe('getBestSellers', () => {
+  test('ranks items by net amount, subtracting returns in amount and units', async () => {
+    await seedUser()
+    await seedItem('item-1', 'Test Item')
+    await seedItem('item-2', 'Second Item')
+    await seedItem('item-3', 'Third Item')
+    await seedSale('sale-1', { day: '2026-08-03' })
+    await seedSaleLine('sale-1', 6400, 1, { itemId: 'item-1', qty: 4 })
+    await seedSaleLine('sale-1', 2000, 2, { itemId: 'item-1', qty: 1 })
+    await seedSale('sale-2', { day: '2026-08-04' })
+    await seedSaleLine('sale-2', 9000, 1, { itemId: 'item-2', qty: 3 })
+    await seedSale('return-1', { kind: 'return', day: '2026-08-20' })
+    await seedSaleLine('return-1', 1500, 1, { itemId: 'item-2', qty: 1 })
+    // Voided and other-month rows are not best sellers of this month.
+    await seedSale('sale-voided', { day: '2026-08-05', voided: true })
+    await seedSaleLine('sale-voided', 99900, 1, { itemId: 'item-3', qty: 9 })
+    await seedSale('sale-july', { day: '2026-07-31' })
+    await seedSaleLine('sale-july', 50000, 1, { itemId: 'item-1', qty: 5 })
+    // An item fully returned in the month nets zero and drops out.
+    await seedSale('sale-3', { day: '2026-08-06' })
+    await seedSaleLine('sale-3', 1000, 1, { itemId: 'item-3', qty: 1 })
+    await seedSale('return-2', { kind: 'return', day: '2026-08-07' })
+    await seedSaleLine('return-2', 1000, 1, { itemId: 'item-3', qty: 1 })
+
+    const best = await getBestSellers(getDb(env.DB), '2026-08')
+
+    expect(best).toEqual([
+      { name: 'Test Item', amountC: 8400, units: 5 },
+      { name: 'Second Item', amountC: 7500, units: 2 },
+    ])
+  })
+
+  test('imported lines rank by amount with unknown units, by description when no item matches', async () => {
+    await seedUser()
+    await seedItem('item-1', 'Test Item')
+    await seedSale('app-sale', { day: '2026-08-02' })
+    await seedSaleLine('app-sale', 1000, 1, { itemId: 'item-1', qty: 2 })
+    // Imported line that resolved to the item: qty unknown, amount counts.
+    await seedSale('import-sale', { day: '2026-08-12', imported: true })
+    await seedSaleLine('import-sale', 500, 1, { itemId: 'item-1', qty: null, stockAt: null })
+    // Imported line whose name matched no item: grouped by description.
+    await seedSale('import-sale-2', { day: '2026-08-13', imported: true })
+    await seedSaleLine('import-sale-2', 1300, 1, { itemId: null, description: 'Old stock thing', qty: null, stockAt: null })
+
+    const best = await getBestSellers(getDb(env.DB), '2026-08')
+
+    expect(best).toEqual([
+      { name: 'Test Item', amountC: 1500, units: 2 },
+      { name: 'Old stock thing', amountC: 1300, units: null },
+    ])
+  })
+
+  test('keeps only the top rows, breaking ties by name', async () => {
+    await seedUser()
+    await seedItem('z-item', 'Zeta')
+    await seedItem('a-item', 'Alpha')
+    await seedItem('c-item', 'Charlie')
+    for (const [id, amount] of [
+      ['z-item', 30000],
+      ['a-item', 30000],
+      ['c-item', 10000],
+    ] as const) {
+      await seedSale(`sale-${id}`, { day: '2026-08-10' })
+      await seedSaleLine(`sale-${id}`, amount, 1, { itemId: id, qty: 1 })
+    }
+
+    const best = await getBestSellers(getDb(env.DB), '2026-08', 2)
+
+    expect(best.map((row) => row.name)).toEqual(['Alpha', 'Zeta'])
+  })
+
+  test('rejects an invalid month before querying', async () => {
+    await expect(getBestSellers(getDb(env.DB), '2026-13')).rejects.toThrow(RangeError)
   })
 })

@@ -7,6 +7,7 @@ interface OverviewJson {
   ym: string
   days: { day: string; salesC: number; returnsC: number; expensesC: number; netC: number }[]
   totals: { salesC: number; returnsC: number; expensesC: number; netC: number }
+  best: { name: string; amountC: number; units: number | null }[]
 }
 
 interface ReportsJson {
@@ -99,6 +100,44 @@ export function setupOverview(): void {
     }
     appendChildren(table, [thead, tbody])
     container.appendChild(table)
+
+    const bestHeading = document.createElement('h3')
+    bestHeading.className = 'mb-2 mt-6 text-base font-bold'
+    bestHeading.textContent = 'Best sellers'
+    container.appendChild(bestHeading)
+    if (overview.best.length === 0) {
+      const empty = document.createElement('p')
+      empty.textContent = 'No sales this month.'
+      container.appendChild(empty)
+    } else {
+      const bestTable = document.createElement('table')
+      bestTable.id = 'best-sellers'
+      bestTable.className = 'w-full text-sm'
+      const bestHeaderRow = document.createElement('tr')
+      for (const heading of ['Item', 'Amount', 'Units']) {
+        const th = document.createElement('th')
+        th.scope = 'col'
+        th.className = 'text-left'
+        th.textContent = heading
+        bestHeaderRow.appendChild(th)
+      }
+      const bestHead = document.createElement('thead')
+      bestHead.appendChild(bestHeaderRow)
+      const bestBody = document.createElement('tbody')
+      for (const seller of overview.best) {
+        const row = document.createElement('tr')
+        const cells = [seller.name, formatPeso(seller.amountC), seller.units === null ? '—' : String(seller.units)]
+        cells.forEach((value, index) => {
+          const cell = document.createElement(index === 0 ? 'th' : 'td')
+          if (index === 0) cell.scope = 'row'
+          cell.textContent = value
+          row.appendChild(cell)
+        })
+        bestBody.appendChild(row)
+      }
+      appendChildren(bestTable, [bestHead, bestBody])
+      container.appendChild(bestTable)
+    }
   }
 
   const refresh = () => {

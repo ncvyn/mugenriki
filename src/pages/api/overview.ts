@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro'
 import { env } from 'cloudflare:workers'
 import { getDb } from '@/db/client'
-import { getMonthDays } from '@/db/month'
+import { getBestSellers, getMonthDays } from '@/db/month'
 import { manilaDayOf, monthOfManilaDay } from '@/domain/day'
 import { isValidManilaMonth } from '@/domain/day'
 
@@ -15,7 +15,9 @@ export const GET: APIRoute = async ({ url }) => {
     })
   }
 
-  const days = await getMonthDays(getDb(env.DB), ym)
+  const db = getDb(env.DB)
+  const days = await getMonthDays(db, ym)
+  const best = await getBestSellers(db, ym)
   const totals = days.reduce(
     (acc, day) => ({
       salesC: acc.salesC + day.salesC,
@@ -25,7 +27,7 @@ export const GET: APIRoute = async ({ url }) => {
     }),
     { salesC: 0, returnsC: 0, expensesC: 0, netC: 0 },
   )
-  return new Response(JSON.stringify({ ym, days, totals }), {
+  return new Response(JSON.stringify({ ym, days, totals, best }), {
     headers: { 'content-type': 'application/json' },
   })
 }

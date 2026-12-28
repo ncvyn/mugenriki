@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { resetEntries, seedSales } from './seed'
+import { manilaDayOf } from '@/domain/day'
+import { resetEntries, seedImportedSale, seedSales } from './seed'
 import { seedSession } from './session'
 
 type PageWithErrors = Page & { collectedErrors?: string[] }
@@ -94,6 +95,31 @@ test('More… loads the next page of transactions', async ({ page }) => {
   await more.click()
   await expect(page.locator('#transaction-rows li')).toHaveCount(30)
   await expect(more).toBeHidden()
+})
+
+test('the overview lists the month’s best sellers with units where known', async ({ page }, testInfo) => {
+  resetEntries()
+  seedImportedSale('Imported thing', manilaDayOf(Date.now()))
+  await page.reload()
+
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  await page.locator('#sale-form [data-field="name"]').fill('Brake lever')
+  await page.locator('#sale-form [data-field="qty"]').fill('2')
+  await page.locator('#sale-form [data-field="amount"]').fill('64')
+  await page.getByRole('button', { name: 'Save sale' }).click()
+  await expect(page.locator('#sale-form [data-status]')).toHaveText('Saved.')
+
+  await page.getByRole('button', { name: 'AI overview' }).click()
+  const rows = page.locator('#best-sellers tbody tr')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.nth(0)).toContainText('Brake lever')
+  await expect(rows.nth(0)).toContainText('₱64.00')
+  await expect(rows.nth(0).locator('td').nth(1)).toHaveText('2')
+  await expect(rows.nth(1)).toContainText('Imported thing')
+  await expect(rows.nth(1)).toContainText('₱13.00')
+  await expect(rows.nth(1).locator('td').nth(1)).toHaveText('—')
+
+  await page.screenshot({ path: `test-results/best-sellers-${testInfo.project.name}.png` })
 })
 
 test('a tampered session cookie sends the browser to /login', async ({ page }) => {
