@@ -1,13 +1,13 @@
 import { sql } from 'drizzle-orm'
+import { canonicalJson, sha256Hex } from '@/domain/hash'
+import { trimmedName } from '@/domain/names'
 import { scaleLineCost } from '@/domain/profit'
 import type { ReturnInput } from '@/domain/schemas'
-import { canonicalJson, sha256Hex } from '@/domain/hash'
+import { classifyDraftInsertError, type SaveResult } from './draft'
 import { ensureItem } from './items'
 import { countAwareStockTimes } from './stock'
 import { saleLines, sales } from './schema'
-import { classifyInsertError } from './sales'
 import type { Db } from './client'
-import type { SaveResult } from './sales'
 
 interface OriginalSaleRow {
   id: string
@@ -128,7 +128,7 @@ export async function saveReturn(
       if (!('name' in line)) continue
       newLines.push({
         itemId: await ensureItem(db, line.name),
-        description: line.name.trim().replace(/\s+/g, ' '),
+        description: trimmedName(line.name),
         qty: line.qty,
         amountC: line.amountC,
         costC: input.resalable ? (line.costC ?? null) : 0,
@@ -173,6 +173,6 @@ export async function saveReturn(
     ])
     return { status: 'saved' }
   } catch (error) {
-    return classifyInsertError(db, input.id, requestHash, authorId, error)
+    return classifyDraftInsertError(db, sales, input.id, requestHash, authorId, error)
   }
 }

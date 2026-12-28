@@ -1,11 +1,10 @@
-import { sql } from 'drizzle-orm'
 import { canonicalJson, sha256Hex } from '@/domain/hash'
 import type { RestockInput } from '@/domain/schemas'
+import { classifyDraftInsertError, type SaveResult } from './draft'
 import { ensureItem } from './items'
 import { countAwareStockTimes } from './stock'
 import { restockLines, restocks } from './schema'
 import type { Db } from './client'
-import type { SaveResult } from './sales'
 
 export async function restockRequestHash(input: RestockInput): Promise<string> {
   return sha256Hex(canonicalJson({ day: input.day, supplier: input.supplier ?? null, lines: input.lines }))
@@ -52,25 +51,6 @@ export async function saveRestock(
     ])
     return { status: 'saved' }
   } catch (error) {
-    return await classifyRestockError(db, input.id, requestHash, authorId, error)
+    return classifyDraftInsertError(db, restocks, input.id, requestHash, authorId, error)
   }
-}
-
-async function classifyRestockError(
-  db: Db,
-  id: string,
-  requestHash: string,
-  authorId: string,
-  error: unknown,
-): Promise<SaveResult> {
-  const existing = await db
-    .select({ requestHash: restocks.requestHash, createdBy: restocks.createdBy })
-    .from(restocks)
-    .where(sql`${restocks.id} = ${id}`)
-  const row = existing[0]
-  if (row && row.requestHash === requestHash && row.createdBy === authorId) {
-    return { status: 'already-saved' }
-  }
-  if (row) return { status: 'conflict', reason: 'This entry id already exists with different content' }
-  return { status: 'rejected', reason: error instanceof Error ? error.message : String(error) }
 }

@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm'
-import { itemKey } from '@/domain/schemas'
+import { itemKey, trimmedName } from '@/domain/names'
 import { items } from './schema'
 import type { Db } from './client'
 
@@ -10,7 +10,7 @@ import type { Db } from './client'
  * already exists is reused rather than duplicated.
  */
 export async function ensureItem(db: Db, name: string): Promise<string> {
-  const trimmed = name.trim().replace(/\s+/g, ' ')
+  const trimmed = trimmedName(name)
   const nameKey = itemKey(trimmed)
 
   const existing = await db.select({ id: items.id }).from(items).where(eq(items.nameKey, nameKey))

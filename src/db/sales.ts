@@ -1,17 +1,13 @@
 import { sql } from 'drizzle-orm'
 import { canonicalJson, sha256Hex } from '@/domain/hash'
+import { trimmedName } from '@/domain/names'
 import { scaleLineCost } from '@/domain/profit'
 import type { SaleInput } from '@/domain/schemas'
+import { classifyDraftInsertError, type SaveResult } from './draft'
 import { ensureItem } from './items'
 import { countAwareStockTimes } from './stock'
 import { saleLines, sales } from './schema'
 import type { Db } from './client'
-
-export type SaveResult =
-  | { status: 'saved' }
-  | { status: 'already-saved' }
-  | { status: 'conflict'; reason: string }
-  | { status: 'rejected'; reason: string }
 
 export async function saleRequestHash(input: SaleInput): Promise<string> {
   return sha256Hex(canonicalJson({ day: input.day, lines: input.lines }))
@@ -57,6 +53,26 @@ export async function latestKnownCosts(
 }
 
 /**
+ * The cost source for every item, resolved at that item's own stock time:
+ * items sharing a stock time share one latest-known-cost lookup.
+ */
+export async function costsAtStockTimes(
+  db: Db,
+  stockByItem: Map<string, number>,
+): Promise<Map<string, RestockCostSource>> {
+  const costs = new Map<string, RestockCostSource>()
+  for (const upTo of new Set(stockByItem.values())) {
+    const groupItems = [...stockByItem.entries()]
+      .filter(([, stockAt]) => stockAt === upTo)
+      .map(([itemId]) => itemId)
+    for (const [itemId, source] of await latestKnownCosts(db, groupItems, upTo)) {
+      costs.set(itemId, source)
+    }
+  }
+  return costs
+}
+
+/**
  * Saves a sale as one batch of plain inserts. The id comes from the client
  * draft and the request hash from the canonical payload, so submitting the
  * same draft twice yields "already-saved" instead of a second sale; the same
@@ -76,18 +92,10 @@ export async function saveSale(
   for (const line of input.lines) {
     const itemId = await ensureItem(db, line.name)
     itemIds.push(itemId)
-    resolvedNames.push(line.name.trim().replace(/\s+/g, ' '))
+    resolvedNames.push(trimmedName(line.name))
   }
   const stockByItem = await countAwareStockTimes(db, itemIds, input.day, now, input.countRelation)
-  const costs = new Map<string, RestockCostSource>()
-  for (const upTo of new Set(stockByItem.values())) {
-    const groupItems = [...stockByItem.entries()]
-      .filter(([, stockAt]) => stockAt === upTo)
-      .map(([itemId]) => itemId)
-    for (const [itemId, source] of await latestKnownCosts(db, groupItems, upTo)) {
-      costs.set(itemId, source)
-    }
-  }
+  const costs = await costsAtStockTimes(db, stockByItem)
 
   try {
     await db.batch([
@@ -118,25 +126,6 @@ export async function saveSale(
     ])
     return { status: 'saved' }
   } catch (error) {
-    return classifyInsertError(db, input.id, requestHash, authorId, error)
+    return classifyDraftInsertError(db, sales, input.id, requestHash, authorId, error)
   }
-}
-
-export async function classifyInsertError(
-  db: Db,
-  id: string,
-  requestHash: string,
-  authorId: string,
-  error: unknown,
-): Promise<SaveResult> {
-  const existing = await db
-    .select({ requestHash: sales.requestHash, createdBy: sales.createdBy })
-    .from(sales)
-    .where(sql`${sales.id} = ${id}`)
-  const row = existing[0]
-  if (row && row.requestHash === requestHash && row.createdBy === authorId) {
-    return { status: 'already-saved' }
-  }
-  if (row) return { status: 'conflict', reason: 'This entry id already exists with different content' }
-  return { status: 'rejected', reason: error instanceof Error ? error.message : String(error) }
 }

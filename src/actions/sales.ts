@@ -5,7 +5,7 @@ import { replaceSaleInputSchema, returnInputSchema, saleInputSchema, voidInputSc
 import { saveSale } from '@/db/sales'
 import { saveReturn } from '@/db/returns'
 import { replaceSale, voidEntry } from '@/db/entry-ops'
-import type { SaveResult } from '@/db/sales'
+import type { SaveResult } from '@/db/draft'
 
 export function requireUser(context: { locals: App.Locals }): { id: string } {
   const user = context.locals.user

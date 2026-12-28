@@ -1,14 +1,14 @@
 import { sql } from 'drizzle-orm'
 import { canonicalJson, sha256Hex } from '@/domain/hash'
+import { trimmedName } from '@/domain/names'
 import { scaleLineCost } from '@/domain/profit'
 import type { ReplaceExpenseInput, ReplaceRestockInput, ReplaceSaleInput } from '@/domain/schemas'
-import { classifyExpenseError } from './expenses'
+import { classifyDraftInsertError, type SaveResult } from './draft'
 import { ensureItem } from './items'
 import { expenses, restockLines, restocks, saleLines, sales } from './schema'
-import { classifyInsertError, latestKnownCosts } from './sales'
+import { costsAtStockTimes } from './sales'
 import { countAwareStockTimes } from './stock'
 import type { Db } from './client'
-import type { RestockCostSource, SaveResult } from './sales'
 
 type VoidTarget = 'sale' | 'restock' | 'expense'
 
@@ -119,7 +119,7 @@ export async function replaceSale(
   const names: string[] = []
   for (const line of input.lines) {
     itemIds.push(await ensureItem(db, line.name))
-    names.push(line.name.trim().replace(/\s+/g, ' '))
+    names.push(trimmedName(line.name))
   }
 
   const fallbackTimes = await countAwareStockTimes(db, itemIds, input.day, now, input.countRelation)
@@ -127,15 +127,7 @@ export async function replaceSale(
   for (const itemId of itemIds) {
     stockByItem.set(itemId, originalStock.get(itemId) ?? (fallbackTimes.get(itemId) as number))
   }
-  const costs = new Map<string, RestockCostSource>()
-  for (const upTo of new Set(stockByItem.values())) {
-    const groupItems = [...stockByItem.entries()]
-      .filter(([, stockAt]) => stockAt === upTo)
-      .map(([itemId]) => itemId)
-    for (const [itemId, source] of await latestKnownCosts(db, groupItems, upTo)) {
-      costs.set(itemId, source)
-    }
-  }
+  const costs = await costsAtStockTimes(db, stockByItem)
 
   try {
     await db.batch([
@@ -168,7 +160,7 @@ export async function replaceSale(
     ])
     return { status: 'saved' }
   } catch (error) {
-    return classifyInsertError(db, input.id, requestHash, authorId, error)
+    return classifyDraftInsertError(db, sales, input.id, requestHash, authorId, error)
   }
 }
 
@@ -219,16 +211,7 @@ export async function replaceRestock(
     ])
     return { status: 'saved' }
   } catch (error) {
-    const existing = await db
-      .select({ requestHash: restocks.requestHash, createdBy: restocks.createdBy })
-      .from(restocks)
-      .where(sql`${restocks.id} = ${input.id}`)
-    const row = existing[0]
-    if (row && row.requestHash === requestHash && row.createdBy === authorId) {
-      return { status: 'already-saved' }
-    }
-    if (row) return { status: 'conflict', reason: 'This entry id already exists with different content' }
-    return { status: 'rejected', reason: error instanceof Error ? error.message : String(error) }
+    return classifyDraftInsertError(db, restocks, input.id, requestHash, authorId, error)
   }
 }
 
@@ -264,6 +247,6 @@ export async function replaceExpense(
     ])
     return { status: 'saved' }
   } catch (error) {
-    return await classifyExpenseError(db, input.id, requestHash, authorId, error)
+    return classifyDraftInsertError(db, expenses, input.id, requestHash, authorId, error)
   }
 }

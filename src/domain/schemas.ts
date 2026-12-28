@@ -7,9 +7,9 @@ export const daySchema = z.string().refine(isValidManilaDay, 'Invalid day')
 
 export const itemNameSchema = z.string().trim().min(1).max(200)
 
-export function itemKey(name: string): string {
-  return name.trim().replace(/\s+/g, ' ').toLowerCase()
-}
+// The shared name helpers live in './names' (free of Astro imports so the
+// node-run importer can share them); re-exported here for existing importers.
+export { itemKey } from './names'
 
 /** A backdated entry's position relative to that day's stock count. Absent
  * means 'after' (end of day), which was the behaviour before counts existed. */

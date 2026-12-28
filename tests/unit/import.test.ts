@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { classifySpreadsheet, hasEmbeddedCount, nameKeyOf } from '../../scripts/import-classify'
+import { classifySpreadsheet, hasEmbeddedCount } from '../../scripts/import-classify'
+import { itemKey } from '../../src/domain/names'
 import { importStatements } from '../../scripts/import-statements'
 import { monthlyReconciliation, reconcile } from '../../scripts/import-summary'
 import type { RawRow } from '../../scripts/import-plan'
@@ -78,8 +79,8 @@ function ruleFixture(): RawRow[] {
 
 describe('name normalization and embedded counts', () => {
   test('nameKey trims, collapses runs and lowercases', () => {
-    expect(nameKeyOf('  GIZMO   13 ')).toBe('gizmo 13')
-    expect(nameKeyOf('trinket  3pcs/set')).toBe('trinket 3pcs/set')
+    expect(itemKey('  GIZMO   13 ')).toBe('gizmo 13')
+    expect(itemKey('trinket  3pcs/set')).toBe('trinket 3pcs/set')
   })
 
   test('embedded count detection matches pcs counts but not set or pack specs', () => {

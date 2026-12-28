@@ -2,10 +2,10 @@ import { eq, sql } from 'drizzle-orm'
 import { endOfManilaDay, manilaDayOf, startOfManilaDay } from '@/domain/day'
 import { canonicalJson, sha256Hex } from '@/domain/hash'
 import type { ItemPriceInput, StockCountInput } from '@/domain/schemas'
+import { classifyDraftInsertError, type SaveResult } from './draft'
 import { ensureItem, listItems } from './items'
 import { items, stockCounts } from './schema'
 import type { Db } from './client'
-import type { SaveResult } from './sales'
 
 export interface GoverningCount {
   id: string
@@ -62,16 +62,7 @@ export async function saveStockCount(
     ])
     return { status: 'saved' }
   } catch (error) {
-    const existing = await db
-      .select({ requestHash: stockCounts.requestHash, createdBy: stockCounts.createdBy })
-      .from(stockCounts)
-      .where(sql`${stockCounts.id} = ${input.id}`)
-    const row = existing[0]
-    if (row && row.requestHash === requestHash && row.createdBy === authorId) {
-      return { status: 'already-saved' }
-    }
-    if (row) return { status: 'conflict', reason: 'This entry id already exists with different content' }
-    return { status: 'rejected', reason: error instanceof Error ? error.message : String(error) }
+    return classifyDraftInsertError(db, stockCounts, input.id, requestHash, authorId, error)
   }
 }
 

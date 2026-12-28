@@ -1,4 +1,5 @@
 import { endOfManilaDay } from '../src/domain/day.ts'
+import { itemKey, trimmedName } from '../src/domain/names.ts'
 import { buildExceptions } from './import-exceptions.ts'
 import { buildSummary, monthNumberOf } from './import-summary.ts'
 import type {
@@ -26,12 +27,6 @@ const CENTAVOS = 100
 const DAY_LOG_SHEET = 'sales per day'
 const EXPENSE_PREFIX = /^Expense\/?s\b\s*:?\s*/
 const EMBEDDED_COUNT = /\d+\s*(?:pcs|pieces?)(?![a-z/])/i
-
-/** Same normalization as itemKey in src/domain/schemas.ts (kept separate so
- * the importer stays importable outside the Astro graph). */
-export function nameKeyOf(name: string): string {
-  return name.trim().replace(/\s+/g, ' ').toLowerCase()
-}
 
 /** Rule 3: 'bracelet 13pcs' embeds a count (no item), '3pcs/set' is a set
  * spec (an item). */
@@ -110,7 +105,7 @@ function walkRows(year: number, rows: readonly RawRow[]): ClassifiedLog {
       continue
     }
     if (text.toLowerCase() === 'no sales') continue
-    const nameKey = nameKeyOf(text)
+    const nameKey = itemKey(text)
     lines.push({
       row: raw.row,
       day: dayOf(raw),
@@ -135,7 +130,7 @@ function walkRows(year: number, rows: readonly RawRow[]): ClassifiedLog {
     if (existing) existing.rows.push(line.row)
     else
       names.set(line.nameKey, {
-        name: line.description.replace(/\s+/g, ' '),
+        name: trimmedName(line.description),
         rows: [line.row],
         firstDay: line.day,
       })
